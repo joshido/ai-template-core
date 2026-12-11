@@ -8,3 +8,4 @@ Read before starting any task. One line per lesson: `- <rule> — <why>`. Keep u
 - In bats, every `run` resets `$output`/`$stderr` — assert on a command's output before the next `run`.
 - Strip a trailing `\r` before parsing frontmatter and validate generated config (e.g. with `tomllib`) — a CRLF source silently produced invalid TOML.
 - Match a generated-file marker by file type and position, not any line — a Markdown `#` heading looked like the TOML marker.
+- Give each awk program its own variable names when sharing code between programs — a name reused as both scalar and array makes awk exit 2.

@@ -846,3 +846,127 @@ EXPECTED
   [[ "$stderr" == *".claude/agents/eb.md: body is empty"* ]]
   [ ! -e "$REPO/.codex" ]
 }
+
+# --- per-tool plugin text ---------------------------------------------------
+
+# Write a fixture agent "gamma" whose body is the given text.
+write_gamma() { # $1 = body text, $2 = optional description
+  cat > "$REPO/.claude/agents/gamma.md" <<AGENT
+---
+name: gamma
+description: ${2:-Third fixture agent.}
+model: sonnet
+---
+
+# Gamma
+
+$1
+AGENT
+}
+
+@test "given a Plugins sentence with Claude-only names, when converting to Antigravity, then the four names are dropped and the rest keep their order" {
+  write_gamma 'Review for spec compliance. Plugins: Superpowers, Code Review, PR Review Toolkit, Remember.'
+  sync_run
+  [ "$status" -eq 0 ]
+  grep -Fxq 'Review for spec compliance. Plugins: Superpowers, Remember.' "$REPO/.agents/agents/gamma.md"
+  run ! grep -Eq 'Code Review|PR Review Toolkit' "$REPO/.agents/agents/gamma.md"
+}
+
+@test "given a Plugins sentence with Claude-only names, when converting to Codex, then the four names are dropped and the TOML stays valid" {
+  write_gamma 'Review for spec compliance. Plugins: Superpowers, Code Simplifier, Commit Commands, Remember.'
+  sync_run
+  [ "$status" -eq 0 ]
+  grep -Fxq 'Review for spec compliance. Plugins: Superpowers, Remember.' "$REPO/.codex/agents/gamma.toml"
+  run ! grep -Eq 'Code Simplifier|Commit Commands' "$REPO/.codex/agents/gamma.toml"
+  python3 -c 'import sys, tomllib; tomllib.load(open(sys.argv[1], "rb"))' "$REPO/.codex/agents/gamma.toml"
+}
+
+@test "given a Plugins sentence with Claude-only names, when converting to Copilot, then all names are kept" {
+  write_gamma 'Review for spec compliance. Plugins: Superpowers, Code Review, PR Review Toolkit, Code Simplifier, Commit Commands, Remember.'
+  sync_run
+  [ "$status" -eq 0 ]
+  grep -Fxq 'Review for spec compliance. Plugins: Superpowers, Code Review, PR Review Toolkit, Code Simplifier, Commit Commands, Remember.' "$REPO/.github/agents/gamma.agent.md"
+}
+
+@test "given a Plugins sentence where every name is dropped, when converting to Antigravity and Codex, then the sentence and its leading space are removed" {
+  write_gamma 'Do X. Plugins: Code Review, Commit Commands.'
+  sync_run
+  [ "$status" -eq 0 ]
+  grep -Fxq 'Do X.' "$REPO/.agents/agents/gamma.md"
+  grep -Fxq 'Do X.' "$REPO/.codex/agents/gamma.toml"
+  run ! grep -q 'Plugins' "$REPO/.agents/agents/gamma.md"
+  run ! grep -q 'Plugins' "$REPO/.codex/agents/gamma.toml"
+  grep -Fxq 'Do X. Plugins: Code Review, Commit Commands.' "$REPO/.github/agents/gamma.agent.md"
+}
+
+@test "given a line that is only a Plugins sentence of dropped names, when converting to Antigravity and Codex, then the empty line is removed" {
+  write_gamma 'Plugins: Code Review, PR Review Toolkit.
+
+Final line.'
+  sync_run
+  [ "$status" -eq 0 ]
+  run ! grep -q 'Plugins' "$REPO/.agents/agents/gamma.md"
+  run ! grep -q 'Plugins' "$REPO/.codex/agents/gamma.toml"
+  run cat "$REPO/.agents/agents/gamma.md"
+  [[ "$output" == *$'# Gamma\n\nFinal line.'* ]]
+  run cat "$REPO/.codex/agents/gamma.toml"
+  [[ "$output" == *$'# Gamma\n\nFinal line.'* ]]
+}
+
+@test "given lines without a Plugins sentence or with unknown names, when converting, then they are left as they are in every output" {
+  write_gamma 'Mention Code Review in prose only.
+Plugins: Superpowers, Foo.'
+  sync_run
+  [ "$status" -eq 0 ]
+  for f in .agents/agents/gamma.md .github/agents/gamma.agent.md .codex/agents/gamma.toml; do
+    grep -Fxq 'Mention Code Review in prose only.' "$REPO/$f"
+    grep -Fxq 'Plugins: Superpowers, Foo.' "$REPO/$f"
+  done
+}
+
+@test "given a description that mentions dropped plugins, when converting, then only the body is filtered" {
+  write_gamma 'Body. Plugins: Superpowers, Code Review.' 'Uses Plugins: Code Review, Remember.'
+  sync_run
+  [ "$status" -eq 0 ]
+  grep -Fxq 'description: Uses Plugins: Code Review, Remember.' "$REPO/.agents/agents/gamma.md"
+  grep -Fxq 'description = "Uses Plugins: Code Review, Remember."' "$REPO/.codex/agents/gamma.toml"
+  grep -Fxq 'Body. Plugins: Superpowers.' "$REPO/.agents/agents/gamma.md"
+  grep -Fxq 'Body. Plugins: Superpowers.' "$REPO/.codex/agents/gamma.toml"
+}
+
+@test "given a body that is only dropped plugins, when syncing, then it fails and writes nothing" {
+  printf -- '---\nname: op\ndescription: Op.\n---\n\nPlugins: Code Review, Commit Commands.\n' > "$REPO/.claude/agents/op.md"
+  sync_run
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/agents/op.md: body is empty after removing Claude-only plugins"* ]]
+  [ ! -e "$REPO/.codex" ]
+  [ ! -e "$REPO/.agents" ]
+  sync_run --check
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"body is empty after removing Claude-only plugins"* ]]
+}
+
+@test "given a Plugins-only line after a non-blank line, when converting, then the paragraphs do not merge" {
+  write_gamma 'Intro line
+Plugins: Code Review.
+
+Next para'
+  sync_run
+  [ "$status" -eq 0 ]
+  run cat "$REPO/.agents/agents/gamma.md"
+  [[ "$output" == *$'Intro line\n\nNext para'* ]]
+  run cat "$REPO/.codex/agents/gamma.toml"
+  [[ "$output" == *$'Intro line\n\nNext para'* ]]
+}
+
+@test "given an indented Plugins-only line of dropped names, when converting, then no whitespace-only line is left" {
+  write_gamma '  Plugins: Commit Commands.
+
+Final line.'
+  sync_run
+  [ "$status" -eq 0 ]
+  run grep -Eq '^[ 	]+$' "$REPO/.agents/agents/gamma.md"
+  [ "$status" -ne 0 ]
+  run grep -Eq '^[ 	]+$' "$REPO/.codex/agents/gamma.toml"
+  [ "$status" -ne 0 ]
+}

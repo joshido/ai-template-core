@@ -67,7 +67,7 @@ make_remote() {
 
 @test "given only clean commits, when pushing a new branch, then pre-push allows it" {
   make_remote
-  run g push -u origin main
+  run g push -q --no-verify -u origin main
   [ "$status" -eq 0 ]
   g checkout -q -b feat/x
   empty_commit "feat: x"
@@ -78,7 +78,7 @@ make_remote() {
 
 @test "given a fixup commit on a new branch, when pushing, then pre-push blocks and the remote has no such branch" {
   make_remote
-  g push -q origin main
+  g push -q --no-verify origin main
   g checkout -q -b feat/x
   empty_commit "feat: x"
   empty_commit "fixup! feat: x"
@@ -132,7 +132,7 @@ make_remote() {
 
 @test "given an amend commit on a new branch, when pushing, then pre-push blocks it" {
   make_remote
-  g push -q origin main
+  g push -q --no-verify origin main
   g checkout -q -b feat/x
   empty_commit "amend! feat: x"
   run g push origin feat/x
@@ -142,7 +142,7 @@ make_remote() {
 
 @test "given a remote sha unknown locally, when force-pushing a fixup commit, then pre-push falls back to the remotes check and blocks" {
   make_remote
-  g push -q origin main
+  g push -q --no-verify origin main
   g checkout -q -b feat/x
   empty_commit "feat: x"
   g push -q origin feat/x
@@ -162,6 +162,58 @@ make_remote() {
   [ "$status" -ne 0 ]
   [[ "$output" == *"fixup! feat: x"* ]]
   [ "$(git -C "$BATS_TEST_TMPDIR/remote.git" rev-parse feat/x)" = "$unknown" ]
+}
+
+@test "given a commit on main, when pushing main, then pre-push refuses it and the remote gets no main" {
+  make_remote
+  empty_commit "feat: on main"
+  run g push origin main
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"feature branch"* ]]
+  [[ "$output" == *"PR"* ]]
+  run ! git -C "$BATS_TEST_TMPDIR/remote.git" rev-parse --verify -q main
+}
+
+@test "given a feature branch, when pushing it to refs/heads/main, then pre-push refuses it" {
+  make_remote
+  g checkout -q -b feat/x
+  empty_commit "feat: x"
+  run g push origin feat/x:refs/heads/main
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"feature branch"* ]]
+  run ! git -C "$BATS_TEST_TMPDIR/remote.git" rev-parse --verify -q main
+}
+
+@test "given main on the remote, when deleting it, then pre-push refuses it and main is still there" {
+  make_remote
+  g push -q --no-verify origin main
+  run g push origin --delete main
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"feature branch"* ]]
+  [[ "$output" == *"PR"* ]]
+  [ "$(git -C "$BATS_TEST_TMPDIR/remote.git" rev-parse main)" = "$(g rev-parse main)" ]
+}
+
+@test "given a branch whose name only contains main, when pushing it, then pre-push allows it" {
+  make_remote
+  g checkout -q -b feat/main-page
+  empty_commit "feat: main page"
+  run g push origin feat/main-page
+  [ "$status" -eq 0 ]
+  g checkout -q -b feat/main
+  empty_commit "feat: main"
+  run g push origin feat/main
+  [ "$status" -eq 0 ]
+}
+
+@test "given a fixup commit, when pushing a feature branch, then the fixup check still blocks it after the main check" {
+  make_remote
+  g checkout -q -b feat/x
+  empty_commit "fixup! whatever"
+  run g push origin feat/x
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"fixup! whatever"* ]]
+  [[ "$output" != *"feature branch"* ]]
 }
 
 # --- commit-msg ---------------------------------------------------------------

@@ -88,17 +88,26 @@ bad_permissions() {
   [ -f "$CHECKS" ]
 }
 
-@test "given checks.yml, when reading it, then it runs shellcheck on scripts and hooks" {
+@test "given checks.yml, when reading it, then it runs scripts/check.sh as a step" {
   [ -f "$CHECKS" ]
-  grep -q 'shellcheck' "$CHECKS"
-  grep -q 'scripts/\*\.sh' "$CHECKS"
-  grep -q '\.githooks/' "$CHECKS"
+  grep -Eq '^[[:space:]]+run:[[:space:]]*(\./)?scripts/check\.sh[[:space:]]*$' "$CHECKS"
 }
 
-@test "given checks.yml, when reading it, then it installs an exact bats version and runs bats on test/" {
+@test "given checks.yml, when reading it, then shellcheck and bats are no longer separate steps" {
+  [ -f "$CHECKS" ]
+  grep -Eq '^[[:space:]]+run:[[:space:]]*(\./)?scripts/check\.sh[[:space:]]*$' "$CHECKS"
+  run ! grep -Eq '^[[:space:]]+run:[[:space:]]*shellcheck' "$CHECKS"
+  run ! grep -Eq '^[[:space:]]+run:[[:space:]]*bats([[:space:]]|$)' "$CHECKS"
+}
+
+@test "given checks.yml, when reading it, then it installs an exact bats version before running scripts/check.sh" {
   [ -f "$CHECKS" ]
   grep -Eq 'bats@[0-9]+\.[0-9]+\.[0-9]+' "$CHECKS"
-  grep -Eq 'run:[[:space:]]*bats[[:space:]]+test/?[[:space:]]*$' "$CHECKS"
+  install=$(grep -nE 'bats@[0-9]+\.[0-9]+\.[0-9]+' "$CHECKS" | head -1 | cut -d: -f1)
+  check=$(grep -nE '^[[:space:]]+run:[[:space:]]*(\./)?scripts/check\.sh[[:space:]]*$' "$CHECKS" | head -1 | cut -d: -f1)
+  [ -n "$install" ]
+  [ -n "$check" ]
+  [ "$install" -lt "$check" ]
 }
 
 @test "given checks.yml, when reading it, then it runs an exact zizmor version on the workflows" {

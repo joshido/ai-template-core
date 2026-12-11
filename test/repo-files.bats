@@ -200,7 +200,7 @@ assert rule in d["permissions"]["deny"], rule' "$rel" 2>&1 || { echo "no deny ru
 
 @test "given .claude/settings.json, when reading permissions.allow, then it has the tool rules, no blanket grants and no git rules" {
   settings_py 'allow = d["permissions"]["allow"]
-for r in ["Bash(bats *)", "Bash(shellcheck *)", "Bash(zizmor *)"]:
+for r in ["Bash(bats *)", "Bash(shellcheck *)", "Bash(zizmor *)", "Bash(scripts/check.sh)"]:
     assert r in allow, (r, allow)
 for r in ["Bash", "Bash(*)", "Edit", "Write"]:
     assert r not in allow, (r, allow)
@@ -439,4 +439,41 @@ assert not [r for r in allow if r.startswith("Bash(git")], allow'
     [[ "${line,,}" != *"test, lint"* ]]
     [[ "${line,,}" != *"security runs"* ]]
   done
+}
+
+# --- hard rules as checks ---------------------------------------------------
+
+@test "given .claude/settings.json, when reading hooks.Stop, then it runs stop-check.sh and SessionStart is kept" {
+  settings_py 'cmds = [h.get("command", "") for g in d["hooks"]["Stop"] for h in g["hooks"] if h.get("type") == "command"]
+assert cmds == ["\"$CLAUDE_PROJECT_DIR\"/scripts/stop-check.sh"], cmds
+start = [h.get("command", "") for g in d["hooks"]["SessionStart"] for h in g["hooks"]]
+assert "\"$CLAUDE_PROJECT_DIR\"/scripts/install-hooks.sh" in start, start'
+}
+
+@test "given AGENTS.md, when reading the Branches and Commits rules, then the pre-push hook refusing main replaces the prose rule" {
+  grep -Fxq -- '- The pre-push hook refuses pushes to `main`; open a PR instead.' "$REAL_ROOT/AGENTS.md"
+  run ! grep -Fq 'Never push directly to `main`' "$REAL_ROOT/AGENTS.md"
+}
+
+@test "given README.md, when reading the What's Included table, then it has rows for scripts/check.sh and scripts/stop-check.sh" {
+  row=$(grep -m1 '^| `scripts/check.sh` |' "$REAL_ROOT/README.md")
+  [ -n "$row" ]
+  [[ "$row" == *"shellcheck"* ]]
+  [[ "$row" == *"bats"* ]]
+  row=$(grep -m1 '^| `scripts/stop-check.sh` |' "$REAL_ROOT/README.md")
+  [ -n "$row" ]
+  [[ "$row" == *"Stop"* ]]
+  [[ "$row" == *"CHECK_ON_STOP"* ]]
+}
+
+@test "given README.md, when reading the pre-push row, then it says it blocks pushes to main" {
+  row=$(grep -m1 '^| `.githooks/pre-push` |' "$REAL_ROOT/README.md")
+  [ -n "$row" ]
+  [[ "$row" == *"main"* ]]
+  [[ "$row" == *"fixup"* ]]
+}
+
+@test "given README.md, when looking for the opt-in, then a line says to set CHECK_ON_STOP=1 under env in .claude/settings.local.json" {
+  line=$(grep 'CHECK_ON_STOP=1' "$REAL_ROOT/README.md" | grep 'settings.local.json' | grep -m1 '"env"' || true)
+  [ -n "$line" ]
 }

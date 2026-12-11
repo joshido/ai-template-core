@@ -81,6 +81,10 @@ convert_agent() { # $1 = antigravity | copilot, $2 = source path
         map["Glob"] = "search"; map["Grep"] = "search"
         map["WebSearch"] = "web"; map["WebFetch"] = "web"
       }
+      # disallowedTools: also knows tools that tools: has no target for (unknown names are ignored).
+      for (k in map) dmap[tolower(k)] = map[k]
+      dmap["notebookedit"] = (fmt == "antigravity" ? "edit_file" : "edit")
+      if (fmt == "copilot") { dmap["task"] = "agent"; dmap["todowrite"] = "todo" }
     }
     fm < 2 && /^---[ \t]*$/ {
       if (++fm == 2) {
@@ -88,13 +92,21 @@ convert_agent() { # $1 = antigravity | copilot, $2 = source path
         for (i = 1; i <= n; i++) print keep[i]
         if (model != "") print "model: " model
         if (!hastools && fmt == "antigravity") tools = "Bash, Read, Write, Edit, WebSearch"
-        if (tools != "") {
+        count = split(disallowed, dl, ",")
+        for (i = 1; i <= count; i++) { t = trim(dl[i]); if (tolower(t) in dmap) gone[dmap[tolower(t)]] = 1 }
+        if (fmt == "copilot" && !hastools && hasdis) {
+          # Without tools: Copilot gets every tool; list them so the disallowed ones can be left out.
+          count = split("execute read edit search agent web todo github/*", list, " ")
+          line = ""
+          for (i = 1; i <= count; i++) if (!gone[list[i]]) line = line (line == "" ? "" : ", ") "\"" list[i] "\""
+          print "tools: [" line "]"
+        } else if (tools != "") {
           count = split(tools, list, ",")
           line = ""
           for (i = 1; i <= count; i++) {
             t = trim(list[i])
             if (!(t in map)) { printf "%s: no %s equivalent for tool %s, skipped\n", source, fmt, t > "/dev/stderr"; continue }
-            if (seen[map[t]]++) continue
+            if (gone[map[t]] || seen[map[t]]++) continue
             if (fmt == "antigravity") line = line "\n  - " map[t]
             else line = line (line == "" ? "" : ", ") "\"" map[t] "\""
           }
@@ -110,6 +122,7 @@ convert_agent() { # $1 = antigravity | copilot, $2 = source path
     fm == 1 {
       if ($0 ~ /^(name|description):/) keep[++n] = $0
       else if ($0 ~ /^tools:/) { tools = substr($0, 7); hastools = 1 }
+      else if ($0 ~ /^disallowedTools:/) { disallowed = substr($0, 17); hasdis = 1 }
       else if ($0 ~ "^" fmt "-model:") { model = $0; sub(/^[a-z]+-model:[ \t]*/, "", model) }
       next
     }
@@ -197,6 +210,34 @@ for a in $(agent_sources); do
       END { exit !found }'; then
     echo "$a: body is empty after removing Claude-only plugins" >&2
     invalid=1
+  fi
+  # A malformed disallowedTools would silently keep tools the agent should not have.
+  bad=$(src "$a" | awk '
+    /^---[ \t]*$/ { if (++fm == 2) exit; next }
+    fm == 1 && /^disallowedTools:/ {
+      v = $0; sub(/^disallowedTools:/, "", v)
+      if (v ~ /^[ \t]*$/) print "bad"
+      n = split(v, list, ",")
+      for (i = 1; i <= n; i++) {
+        e = list[i]; gsub(/^[ \t"]+|[ \t"]+$/, "", e)
+        if (e == "" || e ~ /[^A-Za-z0-9_*():.\/-]/) print "bad"
+      }
+    }' | sort -u)
+  if [ -n "$bad" ]; then
+    echo "$a: disallowedTools must be a comma-separated list of tool names" >&2
+    invalid=1
+  fi
+  # disallowedTools must leave at least one tool in each target (checked by converting).
+  if src "$a" | grep -q '^disallowedTools:'; then
+    for target in antigravity copilot; do
+      left=$(src "$a" | convert_agent "$target" "$a" 2>/dev/null | awk '
+        /^---[ \t]*$/ { if (++fm == 2) exit; next }
+        /^tools:/ && $0 !~ /^tools: \[\]$/ { print "yes" }')
+      if [ -z "$left" ]; then
+        echo "$a: disallowedTools removes every tool for $target" >&2
+        invalid=1
+      fi
+    done
   fi
   # A tools: line with no Antigravity tool would give the agent no tools at all.
   mappable=$(src "$a" | awk '

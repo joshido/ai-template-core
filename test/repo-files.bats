@@ -131,19 +131,6 @@ PY
 
 # --- disallowedTools --------------------------------------------------------
 
-@test "given the reviewer source, when reading it, then it disallows Write, Edit and NotebookEdit" {
-  grep -Fxq 'disallowedTools: Write, Edit, NotebookEdit' "$REAL_ROOT/.claude/agents/reviewer.md"
-}
-
-@test "given the generated Antigravity reviewer, when reading its tools, then they are exactly run_command, read_file and search_web" {
-  tools=$(sed -n '/^tools:/,/^---$/p' "$REAL_ROOT/.agents/agents/reviewer.md" | sed '1d;$d' | sed 's/^  - //')
-  [ "$tools" = "$(printf 'run_command\nread_file\nsearch_web')" ]
-}
-
-@test "given the generated Copilot reviewer, when reading its tools line, then it is the full alias list without edit" {
-  grep -Fxq 'tools: ["execute", "read", "search", "agent", "web", "todo", "github/*"]' "$REAL_ROOT/.github/agents/reviewer.agent.md"
-}
-
 @test "given README.md, when reading the Customization section, then it mentions disallowedTools" {
   sec=$(awk '/^## /{in_s = ($0 == "## Customization")} in_s' "$REAL_ROOT/README.md")
   [ -n "$sec" ]
@@ -266,50 +253,297 @@ assert not [r for r in allow if r.startswith("Bash(git")], allow'
 
 # --- task tracks (Full / Light) ----------------------------------------------
 
-@test "given AGENTS.md, when reading the Workflow, then it defines a Full track and a Light track and the Full track names Tester, Developer and Reviewer" {
-  grep -q '^- \*\*Full\*\* track:' "$REAL_ROOT/AGENTS.md"
-  grep -q '^- \*\*Light\*\* track:' "$REAL_ROOT/AGENTS.md"
-  line=$(grep -iE '(\*\*full\*\*|full track|track.*full)' "$REAL_ROOT/AGENTS.md" | grep -i 'tester' | grep -i 'developer' | grep -i 'reviewer' | head -n 1)
-  [ -n "$line" ]
+# Optional delegation and one completion check: Full = tests first then
+# implementation, Light = direct edit, no per-task review, one branch review.
+
+# Print the numbered workflow step N (full line) from AGENTS.md.
+step_line() {
+  grep -m1 -E "^$1\. \*\*" "$REAL_ROOT/AGENTS.md"
 }
 
-@test "given AGENTS.md, when reading the Full track line, then it lists code or scripts, hooks, CI and permission or security settings" {
-  line=$(grep -i 'full' "$REAL_ROOT/AGENTS.md" | grep -i 'track' | grep -i 'hook' | head -n 1)
+@test "given AGENTS.md, when reading the Workflow tracks, then Full is behaviour changes with tests first then the implementation" {
+  line=$(grep -m1 '^- \*\*Full\*\* track:' "$REAL_ROOT/AGENTS.md")
   [ -n "$line" ]
-  [[ "${line,,}" == *"code"* || "${line,,}" == *"script"* ]]
+  [[ "${line,,}" == *"behaviour changes"* ]]
+  [[ "${line,,}" == *"code"* ]]
+  [[ "${line,,}" == *"scripts"* ]]
   [[ "${line,,}" == *"hooks"* ]]
   [[ "$line" == *"CI"* ]]
-  [[ "${line,,}" == *"permission"* || "${line,,}" == *"security"* ]]
+  [[ "${line,,}" == *"permission"* ]]
+  [[ "${line,,}" == *"security"* ]]
+  [[ "${line,,}" == *"tests first"* ]]
+  [[ "${line,,}" == *"implementation"* ]]
+  [[ "$line" != *"Tester → Developer → Reviewer"* ]]
 }
 
-@test "given AGENTS.md, when reading the Light track line, then it has no Tester and no per-task review" {
-  line=$(grep -i 'light' "$REAL_ROOT/AGENTS.md" | grep -i 'track' | grep -i 'no tester' | head -n 1)
+@test "given AGENTS.md, when reading the Light track line, then it is a direct edit with no tests written and the Orchestrator updates pinning tests" {
+  line=$(grep -m1 '^- \*\*Light\*\* track:' "$REAL_ROOT/AGENTS.md")
   [ -n "$line" ]
-  [[ "${line,,}" == *"per-task review"* ]]
+  [[ "${line,,}" == *"no tests"* ]]
+  [[ "${line,,}" == *"orchestrator"* ]]
+  [[ "${line,,}" == *"same task"* ]]
+  [[ "${line,,}" != *"per-task review"* ]]
+  [[ "${line,,}" != *"no tester"* ]]
 }
 
-@test "given AGENTS.md, when reading the Workflow, then a branch review of the whole diff comes before the PR step and a single Full task is exempt" {
-  review_ln=$(grep -n -E '^[0-9]+\. \*\*Branch review' "$REAL_ROOT/AGENTS.md" | head -n 1 | cut -d: -f1)
-  pr_ln=$(grep -n '\*\*PR\.\*\*' "$REAL_ROOT/AGENTS.md" | head -n 1 | cut -d: -f1)
+@test "given AGENTS.md, when reading the numbered steps, then they are exactly Plan, Build, Commit, Branch review and PR in order" {
+  mapfile -t names < <(grep -E '^[0-9]+\. \*\*' "$REAL_ROOT/AGENTS.md" | sed -E 's/^([0-9]+)\. \*\*([^*]*)\*\*.*/\1 \2/')
+  [ "${#names[@]}" -eq 5 ]
+  [[ "${names[0]}" == "1 Plan"* ]]
+  [[ "${names[1]}" == "2 Build"* ]]
+  [[ "${names[2]}" == "3 Commit"* ]]
+  [[ "${names[3]}" == "4 Branch review"* ]]
+  [[ "${names[4]}" == "5 PR"* ]]
+}
+
+@test "given AGENTS.md, when reading the old per-task steps, then Test, Implement and Review (Full tasks) are gone" {
+  run ! grep -q '\*\*Review\*\* (Full tasks)' "$REAL_ROOT/AGENTS.md"
+  run ! grep -q '\*\*Test\*\* (Full tasks)' "$REAL_ROOT/AGENTS.md"
+  run ! grep -q '\*\*Implement\*\* (Full tasks)' "$REAL_ROOT/AGENTS.md"
+  run ! grep -q 'Tester → Developer → Reviewer' "$REAL_ROOT/AGENTS.md"
+  run ! grep -qi 'per-task review' "$REAL_ROOT/AGENTS.md"
+}
+
+@test "given AGENTS.md, when reading step 1, then the plan marks each task's track and the plan's Done when criteria" {
+  line=$(step_line 1)
+  [[ "$line" == "1. **Plan.**"* ]]
+  [[ "$line" == *"write-plan"* ]]
+  [[ "$line" == *"track"* ]]
+  [[ "$line" == *"Done when"* ]]
+  [[ "$line" == *"wait for approval"* ]]
+}
+
+@test "given AGENTS.md, when reading step 2, then Build writes failing tests first and the Tester is only for complex test design" {
+  line=$(step_line 2)
+  [[ "$line" == "2. **Build** (Full tasks)"* ]]
+  [[ "${line,,}" == *"failing tests first"* ]]
+  [[ "${line,,}" == *"make them pass"* ]]
+  [[ "$line" == *"Orchestrator"* ]]
+  [[ "$line" == *"Developer"* ]]
+  [[ "${line,,}" == *"complex test design"* ]]
+  [[ "${line,,}" == *"edge cases"* ]]
+  [[ "${line,,}" == *"mocks of external apis"* ]]
+  [[ "${line,,}" == *"tricky state"* ]]
+  [[ "$line" == *"Tester first"* ]]
+  [[ "${line,,}" == *"approved tests"* ]]
+}
+
+@test "given AGENTS.md, when reading step 3, then Commit uses the commit-and-pr skill once tests, lint and security checks pass" {
+  line=$(step_line 3)
+  [[ "$line" == "3. **Commit**"* ]]
+  [[ "$line" == *"commit-and-pr"* ]]
+  [[ "${line,,}" == *"tests, lint and security checks pass"* ]]
+  [[ "$line" == *".ai/lessons-learned.md"* ]]
+  [[ "${line,,}" != *"review"* ]]
+}
+
+@test "given AGENTS.md, when reading step 4, then the Reviewer gets the whole branch diff, Done when and the lint and security results once before the PR" {
+  review_ln=$(grep -n -E '^4\. \*\*Branch review' "$REAL_ROOT/AGENTS.md" | cut -d: -f1)
+  pr_ln=$(grep -n -E '^5\. \*\*PR\.\*\*' "$REAL_ROOT/AGENTS.md" | cut -d: -f1)
   [ -n "$review_ln" ]
   [ -n "$pr_ln" ]
   [ "$review_ln" -lt "$pr_ln" ]
   line=$(sed -n "${review_ln}p" "$REAL_ROOT/AGENTS.md")
-  [[ "${line,,}" == *"reviewer"* ]]
-  [[ "${line,,}" == *"whole"* ]]
-  [[ "${line,,}" == *"single full"* ]]
+  [[ "$line" == *"Reviewer"* ]]
+  [[ "${line,,}" == *"whole branch diff"* ]]
+  [[ "$line" == *"Done when"* ]]
+  [[ "${line,,}" == *"lint and security results"* ]]
+  [[ "${line,,}" == *"once before the pr"* ]]
 }
+
+@test "given AGENTS.md, when reading step 4, then it is skipped only when every task was Light" {
+  line=$(step_line 4)
+  [[ "${line,,}" == *"skip it only when every task was light"* ]]
+  [[ "${line,,}" != *"single full"* ]]
+}
+
+@test "given AGENTS.md, when reading step 4, then fixes are folded in with fixup-commits and the PR never opens with open findings" {
+  line=$(step_line 4)
+  [[ "$line" == *"fixup-commits"* ]]
+  [[ "$line" == *"Never open the PR with open branch-review findings"* ]]
+}
+
+@test "given AGENTS.md, when reading the rules, then delegation is permitted as needed and small tasks are cheaper done directly" {
+  line=$(grep -m1 -i 'subagents as needed' "$REAL_ROOT/AGENTS.md")
+  [ -n "$line" ]
+  [[ "${line,,}" == *"parallel work"* ]]
+  [[ "${line,,}" == *"noisy output"* ]]
+  [[ "${line,,}" == *"independent review"* ]]
+  [[ "${line,,}" == *"cheaper done directly"* ]]
+}
+
+@test "given AGENTS.md, when reading the rules, then the Never skip a step rule is gone and unresolved findings still block a commit or PR" {
+  run ! grep -q 'Never skip a step' "$REAL_ROOT/AGENTS.md"
+  grep -q 'Never commit with failing tests' "$REAL_ROOT/AGENTS.md"
+}
+
+@test "given the AGENTS.md agents table, when reading the Job column, then each row describes the new roles" {
+  job() { grep -m1 "^| $1 " "$REAL_ROOT/AGENTS.md" | awk -F'|' '{print tolower($4)}'; }
+  j=$(job '`tester`')
+  [[ "$j" == *"optional"* ]]
+  [[ "$j" == *"complex test design"* ]]
+  j=$(job '`developer`')
+  [[ "$j" == *"tests first"* ]]
+  [[ "$j" == *"make them pass"* ]]
+  j=$(job '`reviewer`')
+  [[ "$j" == *"branch review"* ]]
+  [[ "$j" == *"done when"* ]]
+  j=$(job 'Orchestrator (you)')
+  [[ "$j" == *"do"* ]]
+  [[ "$j" == *"delegat"* ]]
+}
+
+@test "given the tester agent, when reading its description, then it is optional and for complex test design while routine tasks get tests from the Developer" {
+  line=$(grep -m1 '^description:' "$REAL_ROOT/.claude/agents/tester.md")
+  [ -n "$line" ]
+  [[ "${line,,}" == *"optional"* ]]
+  [[ "${line,,}" == *"complex test design"* ]]
+  [[ "${line,,}" == *"edge cases"* ]]
+  [[ "${line,,}" == *"external api mocks"* ]]
+  [[ "${line,,}" == *"tricky state"* ]]
+  [[ "${line,,}" == *"developer"* ]]
+  [[ "${line,,}" != *"before the developer"* ]]
+}
+
+@test "given the developer agent, when reading its description and body, then it writes failing Given/When/Then tests first unless given the Tester's approved tests" {
+  f="$REAL_ROOT/.claude/agents/developer.md"
+  line=$(grep -m1 '^description:' "$f")
+  [[ "${line,,}" == *"failing tests first"* ]]
+  [[ "$line" == *"Light task"* ]]
+  body=$(awk 'fm >= 2 {print; next} /^---[[:space:]]*$/ {fm++}' "$f")
+  [[ "${body,,}" == *"failing tests first"* ]]
+  [[ "$body" == *"Given/When/Then"* ]]
+  [[ "$body" == *"Tester's approved tests"* ]]
+  [[ "${body,,}" == *"implement"* ]]
+}
+
+@test "given the developer agent, when reading its body, then it never changes the Tester's approved tests to make them pass" {
+  body=$(awk 'fm >= 2 {print; next} /^---[[:space:]]*$/ {fm++}' "$REAL_ROOT/.claude/agents/developer.md")
+  [[ "$body" == *"Tester's approved tests"* ]]
+  line=$(printf '%s\n' "$body" | grep -i 'never' | grep -i 'approved tests' | head -n 1)
+  [ -n "$line" ]
+  [[ "${line,,}" == *"make them pass"* ]]
+}
+
+@test "given the reviewer source, when reading it, then tools is exactly Read, Grep, Glob and disallowedTools is gone" {
+  grep -Fxq 'tools: Read, Grep, Glob' "$REAL_ROOT/.claude/agents/reviewer.md"
+  run ! grep -q 'disallowedTools' "$REAL_ROOT/.claude/agents/reviewer.md"
+}
+
+@test "given the reviewer agent, when reading its description, then it reviews the whole branch before the PR against the plan's Done when" {
+  line=$(grep -m1 '^description:' "$REAL_ROOT/.claude/agents/reviewer.md")
+  [ -n "$line" ]
+  [[ "${line,,}" == *"whole branch"* ]]
+  [[ "${line,,}" == *"before the pr"* ]]
+  [[ "$line" == *"Done when"* ]]
+  [[ "${line,,}" != *"one task"* ]]
+}
+
+@test "given the reviewer agent, when reading its body, then it uses the given lint and security results without running commands, checks Done when and skips style" {
+  body=$(awk 'fm >= 2 {print; next} /^---[[:space:]]*$/ {fm++}' "$REAL_ROOT/.claude/agents/reviewer.md")
+  [[ "${body,,}" == *"lint and security results"* ]]
+  [[ "${body,,}" == *"do not run commands"* || "${body,,}" == *"don't run commands"* || "${body,,}" == *"does not run commands"* ]]
+  [[ "$body" == *"Done when"* ]]
+  [[ "${body,,}" == *"skip style"* ]]
+  [[ "${body,,}" != *"run them before reporting"* ]]
+}
+
+@test "given the generated Codex reviewer, when reading it, then sandbox_mode stays read-only" {
+  grep -qx 'sandbox_mode = "read-only"' "$REAL_ROOT/.codex/agents/reviewer.toml"
+  grep -qx 'codex-sandbox: read-only' "$REAL_ROOT/.claude/agents/reviewer.md"
+}
+
+@test "given the generated Antigravity reviewer, when reading its tools, then it is read_file only" {
+  tools=$(sed -n '/^tools:/,/^---$/p' "$REAL_ROOT/.agents/agents/reviewer.md" | sed '1d;$d' | sed 's/^  - //')
+  [ "$tools" = "read_file" ]
+}
+
+@test "given the generated Copilot reviewer, when reading its tools line, then it has read and search but no edit, execute or agent tools" {
+  line=$(grep -m1 '^tools:' "$REAL_ROOT/.github/agents/reviewer.agent.md")
+  [ -n "$line" ]
+  [[ "$line" == *'"read"'* ]]
+  [[ "$line" == *'"search"'* ]]
+  [[ "$line" != *'"edit"'* ]]
+  [[ "$line" != *'"execute"'* ]]
+}
+
+@test "given the generated reviewer copies, when reading each description, then each mentions the whole branch and Done when" {
+  for pair in \
+    ".agents/agents/reviewer.md|^description:" \
+    ".github/agents/reviewer.agent.md|^description:" \
+    ".codex/agents/reviewer.toml|^description = "; do
+    line=$(grep -m1 -E "${pair#*|}" "$REAL_ROOT/${pair%%|*}")
+    [ -n "$line" ]
+    [[ "${line,,}" == *"whole branch"* ]]
+    [[ "$line" == *"Done when"* ]]
+  done
+}
+
+@test "given the write-plan skill, when reading it, then it has a Done when section after Tasks with checkable criteria for the branch review" {
+  f="$REAL_ROOT/.agents/skills/write-plan/SKILL.md"
+  grep -q '^\*\*Done when:\*\*' "$f"
+  done_ln=$(grep -n '^\*\*Done when:\*\*' "$f" | head -n 1 | cut -d: -f1)
+  tasks_ln=$(grep -n '^\*\*Tasks:\*\*' "$f" | head -n 1 | cut -d: -f1)
+  [ "$done_ln" -gt "$tasks_ln" ]
+  sec=$(sed -n "${done_ln},\$p" "$f" | sed -n '1,/^\*\*[A-Z][^*]*:\*\*$/p' | head -n 6)
+  [[ "${sec,,}" == *"checkable"* ]]
+  [[ "${sec,,}" == *"branch review"* ]]
+}
+
+@test "given the write-plan skill, when reading the track legend, then Full is tests first then implementation, the Tester is for complex test design and Light is a direct edit" {
+  f="$REAL_ROOT/.agents/skills/write-plan/SKILL.md"
+  legend=$(grep -m1 '`Full` =' "$f")
+  [ -n "$legend" ]
+  [[ "${legend,,}" == *"tests first"* ]]
+  [[ "${legend,,}" == *"implementation"* ]]
+  [[ "$legend" == *"Tester"* ]]
+  [[ "${legend,,}" == *"complex test design"* ]]
+  [[ "$legend" == *"`Light` = direct edit"* ]]
+  [[ "${legend,,}" != *"per-task review"* ]]
+  [[ "$legend" != *"Tester → Developer → Reviewer"* ]]
+  run ! grep -qi 'per-task review' "$f"
+}
+
+@test "given the commit-and-pr skill, when reading commit step 1, then it checks tests, lint and security pass with no per-task review" {
+  f="$REAL_ROOT/.agents/skills/commit-and-pr/SKILL.md"
+  line=$(grep -m1 '^1\. ' "$f")
+  [[ "${line,,}" == *"tests"* ]]
+  [[ "${line,,}" == *"lint"* ]]
+  [[ "${line,,}" == *"security"* ]]
+  [[ "${line,,}" == *"pass"* ]]
+  [[ "${line,,}" != *"review"* ]]
+  run ! grep -qi 'per-task review\|task review' "$f"
+  run ! grep -qi 'Full: the task review' "$f"
+}
+
+@test "given the commit-and-pr skill, when reading the PR section, then it checks the branch review is clean and skipped only when every task was Light" {
+  f="$REAL_ROOT/.agents/skills/commit-and-pr/SKILL.md"
+  sec=$(awk '/^## /{in_s = ($0 == "## Open the PR")} in_s' "$f")
+  [[ "${sec,,}" == *"branch review is clean"* ]]
+  [[ "${sec,,}" == *"skipped only when every task was light"* ]]
+  [[ "${sec,,}" != *"single full task"* ]]
+  grep -q '^description:.*[Tt]ests pass' "$f"
+}
+
+@test "given the PR template, when reading the checklist, then the first item ends with 'and the branch review findings are resolved.' and omits the task review" {
+  line=$(grep -m1 '^- \[ \] Tests, lint and security checks pass' "$REAL_ROOT/.github/pull_request_template.md")
+  [ -n "$line" ]
+  [[ "$line" == *"and the branch review findings are resolved." ]]
+  [[ "$line" != *"task and branch review"* ]]
+}
+
+@test "given README.md, when reading Workflow Overview, then the code line is the Full or Light per task flow ending in branch review and PR" {
+  section=$(awk '/^## /{in_s = ($0 == "## Workflow Overview"); next} in_s' "$REAL_ROOT/README.md")
+  [ -n "$section" ]
+  printf '%s\n' "$section" | grep -Fxq 'Plan approved → per task: Full (tests first → implementation) or Light (direct edit) → commit → next task → branch review → PR'
+  [[ "$section" != *"Tester → Developer → Reviewer"* ]]
+}
+
 
 @test "given AGENTS.md, when reading the Light track, then a Light change that breaks a pinning test is fixed by the Orchestrator in the same task" {
   line=$(grep -i 'light' "$REAL_ROOT/AGENTS.md" | grep -i 'test' | grep -i 'same task' | head -n 1)
   [ -n "$line" ]
   [[ "${line,,}" == *"orchestrator"* ]]
-}
-
-@test "given AGENTS.md, when reading the rules, then Never skip a step is scoped to the task's track" {
-  line=$(grep -m1 'Never skip a step' "$REAL_ROOT/AGENTS.md")
-  [ -n "$line" ]
-  [[ "${line,,}" == *"track"* ]]
 }
 
 @test "given the write-plan skill, when reading the task table, then it has a Track column and explains Full and Light" {
@@ -319,27 +553,6 @@ assert not [r for r in allow if r.startswith("Bash(git")], allow'
   [[ "$hdr" == *"Track"* ]]
   grep -q 'Full' "$f"
   grep -q 'Light' "$f"
-}
-
-@test "given the commit-and-pr skill, when reading it, then it requires the branch review before opening the PR and ties the review check to the track" {
-  f="$REAL_ROOT/.agents/skills/commit-and-pr/SKILL.md"
-  grep -qi 'branch review' "$f"
-  grep -qi 'track' "$f"
-}
-
-@test "given the reviewer agent, when reading its description, then it covers a task or the whole branch" {
-  line=$(grep -m1 '^description:' "$REAL_ROOT/.claude/agents/reviewer.md")
-  [ -n "$line" ]
-  [[ "${line,,}" == *"branch"* ]]
-  [[ "${line,,}" == *"task"* ]]
-}
-
-@test "given README.md, when reading Workflow Overview, then it shows the Full and Light tracks and a branch review" {
-  section=$(awk '/^## /{in_s = ($0 == "## Workflow Overview"); next} in_s' "$REAL_ROOT/README.md")
-  [ -n "$section" ]
-  [[ "$section" == *"Full"* ]]
-  [[ "$section" == *"Light"* ]]
-  [[ "${section,,}" == *"branch review"* ]]
 }
 
 @test "given the real repo, when running sync-agent-files.sh --check, then the generated skills and agents are in sync" {
@@ -354,15 +567,9 @@ assert not [r for r in allow if r.startswith("Bash(git")], allow'
   grep -qi 'when unsure, choose Full' "$REAL_ROOT/.agents/skills/write-plan/SKILL.md"
 }
 
-@test "given AGENTS.md, when the branch review has findings, then it is re-run and the PR waits for it" {
-  line=$(grep -E '^[0-9]+\. \*\*Branch review' "$REAL_ROOT/AGENTS.md")
-  [[ "$line" == *"re-run the review"* ]]
-  [[ "$line" == *"Never open the PR with open branch-review findings"* ]]
-}
-
 @test "given the developer agent, when it gets a Light task, then it makes only the described edit and keeps the tests passing" {
   grep -q '^description:.*Light task' "$REAL_ROOT/.claude/agents/developer.md"
-  grep -q '^- On a Light task (no Tester tests): make only the edit described and keep the existing tests passing\.$' "$REAL_ROOT/.claude/agents/developer.md"
+  grep -q '^- On a Light task: write no tests; make only the edit described and keep the existing tests passing\.$' "$REAL_ROOT/.claude/agents/developer.md"
 }
 
 # --- handoffs and the Tool Caller

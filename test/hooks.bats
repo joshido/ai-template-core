@@ -20,6 +20,7 @@ setup() {
   [[ "$files" != *".gemini"* ]]
   [[ "$files" == *".agents/agents/alpha.md"* ]]
   [[ "$files" == *".github/agents/alpha.agent.md"* ]]
+  [[ "$files" == *".codex/agents/alpha.toml"* ]]
   [ -z "$(g status --porcelain)" ]
 }
 
@@ -29,6 +30,7 @@ setup() {
   g add .claude/agents/beta.md
   g commit -q -m "feat(agents): edit beta"
   g show HEAD:.agents/agents/beta.md | grep -q '^description: Edited\.'
+  g show HEAD:.codex/agents/beta.toml | grep -q '^description = "Edited\."'
   g show HEAD:.github/agents/beta.agent.md | grep -q '^description: Edited\.'
 }
 

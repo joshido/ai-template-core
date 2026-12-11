@@ -6,3 +6,5 @@ Read before starting any task. One line per lesson: `- <rule> — <why>`. Keep u
 - Use POSIX classes like `[^[:space:]]` in awk, not `\S` — mawk/BSD awk do not support Perl escapes.
 - A negative-path test can pass for the wrong reason while the code under test is missing; pair it with a positive assertion first.
 - In bats, every `run` resets `$output`/`$stderr` — assert on a command's output before the next `run`.
+- Strip a trailing `\r` before parsing frontmatter and validate generated config (e.g. with `tomllib`) — a CRLF source silently produced invalid TOML.
+- Match a generated-file marker by file type and position, not any line — a Markdown `#` heading looked like the TOML marker.

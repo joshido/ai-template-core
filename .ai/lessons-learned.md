@@ -10,3 +10,4 @@ Read before starting any task. One line per lesson: `- <rule> — <why>`. Keep u
 - Match a generated-file marker by file type and position, not any line — a Markdown `#` heading looked like the TOML marker.
 - Give each awk program its own variable names when sharing code between programs — a name reused as both scalar and array makes awk exit 2.
 - Validate permission-like config strictly and fail closed — a malformed deny list (YAML list, quotes, case) silently kept write tools.
+- Keep git commands out of permissions.allow — `Bash(git commit *)` also matches `--no-verify`, which skips the hooks.

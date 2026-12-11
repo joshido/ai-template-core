@@ -1382,3 +1382,561 @@ SKILL
   [ "$status" -eq 0 ]
   [ -n "$(g ls-files -- .claude/skills/manual/SKILL.md)" ]
 }
+
+# --- scoped rules (.claude/rules -> .agents/rules) ---------------------------
+
+# Write .claude/rules/<name>.md from stdin.
+write_rule() { # $1 = rule name
+  mkdir -p "$REPO/.claude/rules"
+  cat > "$REPO/.claude/rules/$1.md"
+}
+
+# The generated-file marker line of a rule.
+rule_marker() { # $1 = rule name
+  printf '<!-- Generated from .claude/rules/%s.md by scripts/sync-agent-files.sh. Edit that file instead. -->' "$1"
+}
+
+# A rule with two paths (one quoted, one not), a description and a body.
+write_bats_rule() {
+  write_rule bats <<'RULE'
+---
+description: Conventions for bats tests.
+paths:
+  - "test/**/*.bats"
+  - test/test_helper.bash
+---
+
+# Bats
+
+Use run !.
+RULE
+}
+
+@test "given a rule with paths and a description, when syncing, then Antigravity gets trigger glob, one globs string, the description, the marker and the body" {
+  write_bats_rule
+  sync_run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Updated .agents/rules/bats.md"* ]]
+  printf -- '---\ntrigger: glob\nglobs: "test/**/*.bats, test/test_helper.bash"\ndescription: "Conventions for bats tests."\n---\n\n%s\n\n# Bats\n\nUse run !.\n' "$(rule_marker bats)" > "$BATS_TEST_TMPDIR/expected"
+  run diff "$BATS_TEST_TMPDIR/expected" "$REPO/.agents/rules/bats.md"
+  [ "$status" -eq 0 ]
+}
+
+@test "given a rule with a single quoted path and no description, when syncing, then globs holds that path and no description line is written" {
+  write_rule one <<'RULE'
+---
+paths:
+  - "src/**/*.ts"
+---
+
+Body.
+RULE
+  sync_run
+  [ "$status" -eq 0 ]
+  printf -- '---\ntrigger: glob\nglobs: "src/**/*.ts"\n---\n\n%s\n\nBody.\n' "$(rule_marker one)" > "$BATS_TEST_TMPDIR/expected"
+  run diff "$BATS_TEST_TMPDIR/expected" "$REPO/.agents/rules/one.md"
+  [ "$status" -eq 0 ]
+}
+
+@test "given a rule with three paths, when syncing, then globs keeps the source order" {
+  write_rule many <<'RULE'
+---
+paths:
+  - "z/**"
+  - a.txt
+  - m/*.md
+---
+
+Body.
+RULE
+  sync_run
+  [ "$status" -eq 0 ]
+  grep -Fxq 'globs: "z/**, a.txt, m/*.md"' "$REPO/.agents/rules/many.md"
+}
+
+@test "given a rule with no paths but a description, when syncing, then it is always_on with the description and no globs" {
+  write_rule always <<'RULE'
+---
+description: Applies everywhere.
+---
+
+Be kind.
+RULE
+  sync_run
+  [ "$status" -eq 0 ]
+  printf -- '---\ntrigger: always_on\ndescription: "Applies everywhere."\n---\n\n%s\n\nBe kind.\n' "$(rule_marker always)" > "$BATS_TEST_TMPDIR/expected"
+  run diff "$BATS_TEST_TMPDIR/expected" "$REPO/.agents/rules/always.md"
+  [ "$status" -eq 0 ]
+  run ! grep -q '^globs:' "$REPO/.agents/rules/always.md"
+}
+
+@test "given a rule with no paths and no description, when syncing, then the frontmatter is only trigger always_on" {
+  write_rule bare <<'RULE'
+---
+---
+
+Bare body.
+RULE
+  sync_run
+  [ "$status" -eq 0 ]
+  printf -- '---\ntrigger: always_on\n---\n\n%s\n\nBare body.\n' "$(rule_marker bare)" > "$BATS_TEST_TMPDIR/expected"
+  run diff "$BATS_TEST_TMPDIR/expected" "$REPO/.agents/rules/bare.md"
+  [ "$status" -eq 0 ]
+}
+
+@test "given a rule without any frontmatter, when syncing, then it is always_on and the whole file is the body" {
+  write_rule plain <<'RULE'
+# Plain
+
+No frontmatter.
+RULE
+  sync_run
+  [ "$status" -eq 0 ]
+  grep -Fxq 'trigger: always_on' "$REPO/.agents/rules/plain.md"
+  grep -Fxq 'No frontmatter.' "$REPO/.agents/rules/plain.md"
+  grep -Fxq "$(rule_marker plain)" "$REPO/.agents/rules/plain.md"
+}
+
+@test "given a CRLF rule source, when syncing, then the generated rule has no carriage returns and the same content" {
+  mkdir -p "$REPO/.claude/rules"
+  printf -- '---\r\ndescription: Crlf rule.\r\npaths:\r\n  - "a/**"\r\n  - b.md\r\n---\r\n\r\n# Crlf\r\n' > "$REPO/.claude/rules/crlf.md"
+  sync_run
+  [ "$status" -eq 0 ]
+  printf -- '---\ntrigger: glob\nglobs: "a/**, b.md"\ndescription: "Crlf rule."\n---\n\n%s\n\n# Crlf\n' "$(rule_marker crlf)" > "$BATS_TEST_TMPDIR/expected"
+  run diff "$BATS_TEST_TMPDIR/expected" "$REPO/.agents/rules/crlf.md"
+  [ "$status" -eq 0 ]
+}
+
+@test "given a rule body with a horizontal rule, when syncing, then the body is preserved verbatim" {
+  write_rule hr <<'RULE'
+---
+paths:
+  - "a/**"
+---
+
+Before.
+
+---
+
+After.
+RULE
+  sync_run
+  [ "$status" -eq 0 ]
+  printf -- '---\ntrigger: glob\nglobs: "a/**"\n---\n\n%s\n\nBefore.\n\n---\n\nAfter.\n' "$(rule_marker hr)" > "$BATS_TEST_TMPDIR/expected"
+  run diff "$BATS_TEST_TMPDIR/expected" "$REPO/.agents/rules/hr.md"
+  [ "$status" -eq 0 ]
+}
+
+@test "given a rule, when syncing twice, then the second run prints nothing" {
+  write_bats_rule
+  sync_run
+  sync_run
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [ -z "$stderr" ]
+}
+
+@test "given a repo without .claude/rules, when syncing in every mode, then no .agents/rules folder is created and nothing fails" {
+  sync_run
+  [ "$status" -eq 0 ]
+  [ ! -e "$REPO/.agents/rules" ]
+  sync_run --check
+  [ "$status" -eq 0 ]
+  sync_run --staged
+  [ "$status" -eq 0 ]
+  [ ! -e "$REPO/.agents/rules" ]
+}
+
+@test "given a rule path containing a comma, when syncing, then it fails naming the file and writes nothing" {
+  write_rule bad <<'RULE'
+---
+paths:
+  - "a/{x,y}/**"
+---
+
+Body.
+RULE
+  sync_run
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/rules/bad.md"* ]]
+  [ ! -e "$REPO/.agents/rules/bad.md" ]
+  [ ! -e "$REPO/.agents/agents/alpha.md" ]
+}
+
+@test "given a rule path containing a double quote, when syncing, then it fails naming the file and writes nothing" {
+  write_rule badq <<'RULE'
+---
+paths:
+  - 'a"b/**'
+---
+
+Body.
+RULE
+  sync_run
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/rules/badq.md"* ]]
+  [ ! -e "$REPO/.agents/rules/badq.md" ]
+  [ ! -e "$REPO/.agents/agents/alpha.md" ]
+}
+
+@test "given a flow-list paths value, when syncing, then it fails naming the file and writes nothing" {
+  write_rule flow <<'RULE'
+---
+paths: ["a/**", "b"]
+---
+
+Body.
+RULE
+  sync_run
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/rules/flow.md"* ]]
+  [ ! -e "$REPO/.agents/rules/flow.md" ]
+  [ ! -e "$REPO/.agents/agents/alpha.md" ]
+}
+
+@test "given a scalar paths value, when syncing, then it fails naming the file and writes nothing" {
+  write_rule scalar <<'RULE'
+---
+paths: "a/**"
+---
+
+Body.
+RULE
+  sync_run
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/rules/scalar.md"* ]]
+  [ ! -e "$REPO/.agents/rules/scalar.md" ]
+  [ ! -e "$REPO/.agents/agents/alpha.md" ]
+}
+
+@test "given a paths key without items, when syncing, then it fails naming the file and writes nothing" {
+  write_rule noitems <<'RULE'
+---
+paths:
+description: x
+---
+
+Body.
+RULE
+  sync_run
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/rules/noitems.md"* ]]
+  [ ! -e "$REPO/.agents/rules/noitems.md" ]
+  [ ! -e "$REPO/.agents/agents/alpha.md" ]
+}
+
+@test "given a paths item with a trailing comment, when syncing, then it fails naming the file and writes nothing" {
+  write_rule trail <<'RULE'
+---
+paths:
+  - "a/**" # note
+---
+
+Body.
+RULE
+  sync_run
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/rules/trail.md"* ]]
+  [ ! -e "$REPO/.agents/rules/trail.md" ]
+  [ ! -e "$REPO/.agents/agents/alpha.md" ]
+}
+
+@test "given a single-quoted paths item, when syncing, then it fails naming the file and writes nothing" {
+  write_rule sq <<'RULE'
+---
+paths:
+  - 'a/**'
+---
+
+Body.
+RULE
+  sync_run
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/rules/sq.md"* ]]
+  [ ! -e "$REPO/.agents/rules/sq.md" ]
+  [ ! -e "$REPO/.agents/agents/alpha.md" ]
+}
+
+@test "given a block-scalar description, when syncing, then it fails naming the file and writes nothing" {
+  write_rule blockdesc <<'RULE'
+---
+description: >-
+  folded text
+paths:
+  - "a/**"
+---
+
+Body.
+RULE
+  sync_run
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/rules/blockdesc.md"* ]]
+  [ ! -e "$REPO/.agents/rules/blockdesc.md" ]
+  [ ! -e "$REPO/.agents/agents/alpha.md" ]
+}
+
+@test "given an unclosed frontmatter, when syncing, then it fails naming the file and writes nothing" {
+  write_rule unclosed <<'RULE'
+---
+paths:
+  - "a/**"
+
+Body.
+RULE
+  sync_run
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/rules/unclosed.md"* ]]
+  [ ! -e "$REPO/.agents/rules/unclosed.md" ]
+  [ ! -e "$REPO/.agents/agents/alpha.md" ]
+}
+
+@test "given an empty paths item, when syncing, then it fails naming the file and writes nothing" {
+  write_rule emptyitem <<'RULE'
+---
+paths:
+  - "a/**"
+  -
+---
+
+Body.
+RULE
+  sync_run
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/rules/emptyitem.md"* ]]
+  [ ! -e "$REPO/.agents/rules/emptyitem.md" ]
+  [ ! -e "$REPO/.agents/agents/alpha.md" ]
+}
+
+@test "given an empty description value, when syncing, then it fails naming the file and writes nothing" {
+  write_rule emptydesc <<'RULE'
+---
+description:
+  continued on the next line
+paths:
+  - "a/**"
+---
+
+Body.
+RULE
+  sync_run
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/rules/emptydesc.md"* ]]
+  [ ! -e "$REPO/.agents/rules/emptydesc.md" ]
+  [ ! -e "$REPO/.agents/agents/alpha.md" ]
+}
+
+@test "given a rule file in a subfolder of .claude/rules, when syncing, then it fails naming the file and writes nothing" {
+  mkdir -p "$REPO/.claude/rules/sub"
+  printf 'Body.\n' > "$REPO/.claude/rules/sub/nested.md"
+  sync_run
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/rules/sub/nested.md"* ]]
+  [ ! -e "$REPO/.agents/rules" ]
+  [ ! -e "$REPO/.agents/agents/alpha.md" ]
+}
+
+@test "given a comment-only line inside the paths list, when syncing, then the rule is accepted" {
+  write_rule cmt <<'RULE'
+---
+paths:
+  # why these
+  - "a/**"
+# column zero comment
+  - b.md
+---
+
+Body.
+RULE
+  sync_run
+  [ "$status" -eq 0 ]
+  grep -Fxq 'globs: "a/**, b.md"' "$REPO/.agents/rules/cmt.md"
+}
+
+@test "given a rule path containing a comma, when running --check or --staged, then both fail naming the file" {
+  write_rule bad <<'RULE'
+---
+paths:
+  - "a,b"
+---
+
+Body.
+RULE
+  sync_run --check
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/rules/bad.md"* ]]
+  g add -A
+  sync_run --staged
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/rules/bad.md"* ]]
+  [ ! -e "$REPO/.agents/rules/bad.md" ]
+}
+
+@test "given a valid rule and an invalid one, when syncing, then the valid one is not written either" {
+  write_bats_rule
+  write_rule bad <<'RULE'
+---
+paths:
+  - "a,b"
+---
+
+Body.
+RULE
+  sync_run
+  [ "$status" -eq 1 ]
+  [ ! -e "$REPO/.agents/rules/bats.md" ]
+}
+
+@test "given rules in sync, when running --check, then it exits 0 silently" {
+  write_bats_rule
+  sync_run
+  sync_run --check
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [ -z "$stderr" ]
+}
+
+@test "given a rule with no generated copy, when running --check, then it exits 1 saying it is out of date and writes nothing" {
+  write_bats_rule
+  sync_run --check
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".agents/rules/bats.md is out of date"* ]]
+  [ ! -e "$REPO/.agents/rules/bats.md" ]
+}
+
+@test "given an edited rule source, when running --check, then the generated rule is reported out of date" {
+  write_bats_rule
+  sync_run
+  g add -A && g commit -q -m gen
+  sed 's/^description: .*/description: Changed./' "$REPO/.claude/rules/bats.md" > "$BATS_TEST_TMPDIR/r.new"
+  mv "$BATS_TEST_TMPDIR/r.new" "$REPO/.claude/rules/bats.md"
+  sync_run --check
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".agents/rules/bats.md is out of date"* ]]
+}
+
+@test "given an out-of-date rule that was not hand edited, when syncing, then it is rewritten" {
+  write_bats_rule
+  sync_run
+  g add -A && g commit -q -m gen
+  sed 's/^description: .*/description: Changed./' "$REPO/.claude/rules/bats.md" > "$BATS_TEST_TMPDIR/r.new"
+  mv "$BATS_TEST_TMPDIR/r.new" "$REPO/.claude/rules/bats.md"
+  sync_run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Updated .agents/rules/bats.md"* ]]
+  grep -Fxq 'description: "Changed."' "$REPO/.agents/rules/bats.md"
+}
+
+@test "given a hand-edited generated rule, when running --check, then it is reported out of date" {
+  write_bats_rule
+  sync_run
+  g add -A && g commit -q -m gen
+  echo "hand edit" >> "$REPO/.agents/rules/bats.md"
+  sync_run --check
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".agents/rules/bats.md is out of date"* ]]
+}
+
+@test "given an unstaged hand edit to a generated rule, when syncing, then it refuses naming the source and a git checkout hint and keeps the edit" {
+  write_bats_rule
+  sync_run
+  g add -A && g commit -q -m gen
+  echo "hand edit" >> "$REPO/.agents/rules/bats.md"
+  sync_run
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".agents/rules/bats.md is generated from .claude/rules/bats.md and was edited by hand."* ]]
+  [[ "$stderr" == *"git checkout HEAD -- .agents/rules/bats.md"* ]]
+  grep -Fxq 'hand edit' "$REPO/.agents/rules/bats.md"
+}
+
+@test "given a staged hand edit to a generated rule, when syncing with --staged, then it refuses with exit 1" {
+  write_bats_rule
+  g add .claude/rules/bats.md
+  sync_run --staged
+  g commit -q -m gen
+  echo "hand edit" >> "$REPO/.agents/rules/bats.md"
+  g add .agents/rules/bats.md
+  sync_run --staged
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".agents/rules/bats.md is generated from .claude/rules/bats.md and was edited by hand."* ]]
+}
+
+@test "given a staged rule source, when syncing with --staged, then the generated rule is written and staged from the index" {
+  write_bats_rule
+  g add .claude/rules/bats.md
+  printf 'unstaged\n' >> "$REPO/.claude/rules/bats.md"
+  sync_run --staged
+  [ "$status" -eq 0 ]
+  run g ls-files .agents/rules/bats.md
+  [ "$output" = ".agents/rules/bats.md" ]
+  run g show :.agents/rules/bats.md
+  [[ "$output" == *"Use run !."* ]]
+  [[ "$output" != *"unstaged"* ]]
+}
+
+@test "given an untracked rule source, when syncing with --staged, then it is ignored" {
+  write_bats_rule
+  sync_run --staged
+  [ "$status" -eq 0 ]
+  [ ! -e "$REPO/.agents/rules/bats.md" ]
+}
+
+@test "given a generated rule whose source was deleted, when syncing, then the rule is removed" {
+  write_bats_rule
+  sync_run
+  g add -A && g commit -q -m gen
+  rm "$REPO/.claude/rules/bats.md"
+  sync_run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Removed .agents/rules/bats.md"* ]]
+  [ ! -e "$REPO/.agents/rules/bats.md" ]
+}
+
+@test "given a generated rule whose source was removed, when running --check, then it exits 1 saying it is stale and keeps the file" {
+  write_bats_rule
+  sync_run
+  g add -A && g commit -q -m gen
+  rm "$REPO/.claude/rules/bats.md"
+  sync_run --check
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".agents/rules/bats.md is stale"* ]]
+  [ -e "$REPO/.agents/rules/bats.md" ]
+}
+
+@test "given a staged rule removal, when syncing with --staged, then the generated rule leaves the index" {
+  write_bats_rule
+  g add -A
+  sync_run --staged
+  g commit -q -m gen
+  g rm -q .claude/rules/bats.md
+  sync_run --staged
+  [ "$status" -eq 0 ]
+  [ ! -e "$REPO/.agents/rules/bats.md" ]
+  run g ls-files .agents/rules
+  [ -z "$output" ]
+}
+
+@test "given a stale generated rule with hand edits, when syncing, then it refuses and says its source was removed" {
+  write_bats_rule
+  sync_run
+  g add -A && g commit -q -m gen
+  rm "$REPO/.claude/rules/bats.md"
+  echo "hand edit" >> "$REPO/.agents/rules/bats.md"
+  sync_run
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".agents/rules/bats.md was generated from .claude/rules/bats.md, which was removed, and has hand edits."* ]]
+  [ -e "$REPO/.agents/rules/bats.md" ]
+}
+
+@test "given a hand-written rule without the marker, when syncing in every mode, then it is left alone" {
+  sync_run
+  mkdir -p "$REPO/.agents/rules"
+  printf -- '---\ntrigger: always_on\n---\n\nMine.\n' > "$REPO/.agents/rules/mine.md"
+  sync_run
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  sync_run --check
+  [ "$status" -eq 0 ]
+  sync_run --staged
+  [ "$status" -eq 0 ]
+  [ -e "$REPO/.agents/rules/mine.md" ]
+}

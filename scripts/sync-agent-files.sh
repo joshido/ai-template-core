@@ -3,6 +3,7 @@
 #   .claude/agents/*.md -> .agents/agents/*.md (Antigravity CLI), .github/agents/*.agent.md (Copilot),
 #                          .codex/agents/*.toml (Codex)
 #   .agents/skills/<name>/SKILL.md -> .claude/skills/<name>/SKILL.md (Claude Code)
+#   .claude/rules/*.md -> .agents/rules/*.md (Antigravity CLI)
 # Usage: sync-agent-files.sh [--check | --staged]
 #   --check   exit 1 if a generated file is missing, stale or out of date (for CI)
 #   --staged  read sources from the index and stage the results (for the pre-commit hook)
@@ -82,6 +83,26 @@ skill_extras() {
   else
     (cd "$root" && find .agents/skills -type f 2>/dev/null | sort)
   fi | grep -Ev '^\.agents/skills/[^/]+/SKILL\.md$' || true
+}
+
+# List rule sources (.claude/rules/*.md), relative to the repo root.
+rule_sources() {
+  if [ "$mode" = --staged ]; then
+    git -C "$root" ls-files -- '.claude/rules'
+  else
+    for f in "$root"/.claude/rules/*.md; do
+      [ -e "$f" ] && echo ".claude/rules/${f##*/}"
+    done
+  fi | grep -E '^\.claude/rules/[^/]+\.md$' || true
+}
+
+# List rule files in subfolders of .claude/rules, which Antigravity cannot mirror.
+nested_rules() {
+  if [ "$mode" = --staged ]; then
+    git -C "$root" ls-files -- '.claude/rules'
+  else
+    (cd "$root" && find .claude/rules -mindepth 2 -type f -name '*.md' 2>/dev/null | sort)
+  fi | grep -E '^\.claude/rules/.+/.+\.md$' || true
 }
 
 # Convert a Claude Code subagent (stdin) to another tool's format.
@@ -202,6 +223,83 @@ convert_skill() { # $1 = source path
   '
 }
 
+# Convert a scoped rule (stdin) to an Antigravity rule. paths: become one quoted,
+# comma-separated globs string (trigger: glob); without paths the rule is always_on.
+# Exits 1 for a path Antigravity's globs string cannot hold (a comma or a double quote) and
+# for forms it cannot mirror faithfully (inline or empty paths, comments or single quotes in
+# the list, block-scalar descriptions, unclosed frontmatter).
+convert_rule() { # $1 = source path
+  awk -v source="$1" -v script="$script" '
+    function trim(s) { gsub(/^[ \t"\047]+|[ \t"\047]+$/, "", s); return s }
+    function unsupported(what) {
+      print source ": unsupported " what " form; use a block list of plain or double-quoted globs" > "/dev/stderr"
+      rlbad = 1
+    }
+    function hascomment(s,   j, c, inq) {
+      for (j = 1; j <= length(s); j++) {
+        c = substr(s, j, 1)
+        if (c == "\"") inq = !inq
+        else if (c == "#" && !inq) return 1
+      }
+      return 0
+    }
+    function header(   i, globs) {
+      print "---"
+      if (rlcount > 0) {
+        for (i = 1; i <= rlcount; i++) globs = globs (i > 1 ? ", " : "") rlpath[i]
+        print "trigger: glob"
+        print "globs: \"" globs "\""
+      } else print "trigger: always_on"
+      if (rldesc != "") { gsub(/\\/, "\\\\", rldesc); gsub(/"/, "\\\"", rldesc); print "description: \"" rldesc "\"" }
+      print "---"
+      print ""
+      print "<!-- Generated from " source " by " script ". Edit that file instead. -->"
+      print ""
+      rlfm = 2
+    }
+    NR == 1 && /^---[ \t]*$/ { rlfm = 1; next }
+    rlfm == 1 && /^---[ \t]*$/ { if (rlseen && rlitems == 0) unsupported("paths:"); header(); next }
+    rlfm == 1 {
+      if ($0 ~ /^[ \t]*#/) next
+      if ($0 ~ /^paths:/) {
+        v = $0; sub(/^paths:/, "", v); gsub(/[ \t]+$/, "", v)
+        if (v != "") { unsupported("paths:"); rlin = 0; next }
+        rlin = 1; rlseen = 1; next
+      }
+      if ($0 ~ /^[ \t]*-/ && rlin) {
+        v = $0; sub(/^[ \t]*-/, "", v); gsub(/^[ \t]+|[ \t]+$/, "", v)
+        rlitems++
+        if (v ~ /^\047/ || hascomment(v)) unsupported("paths:")
+        else {
+          v = trim(v)
+          if (v ~ /[,"]/) { print source ": paths must not contain a comma or a double quote: " v > "/dev/stderr"; rlbad = 1 }
+          else if (v == "") unsupported("paths: empty item")
+          else rlpath[++rlcount] = v
+        }
+        next
+      }
+      if ($0 ~ /^[^ \t]/) rlin = 0
+      if ($0 ~ /^description:/) {
+        rldesc = $0; sub(/^description:/, "", rldesc); gsub(/^[ \t]+/, "", rldesc)
+        if (rldesc ~ /^[>|]/) { print source ": unsupported description: block scalar; use a single-line value" > "/dev/stderr"; rlbad = 1; rldesc = "" }
+        else {
+          rldesc = trim(rldesc)
+          if (rldesc == "") { print source ": unsupported description: empty value; use a single-line value" > "/dev/stderr"; rlbad = 1 }
+        }
+      }
+      next
+    }
+    rlfm == 0 { header() }
+    !rlbody && /^[ \t]*$/ { next }
+    { rlbody = 1; print }
+    END {
+      if (rlfm == 1) { print source ": unclosed frontmatter: missing the closing ---" > "/dev/stderr"; exit 1 }
+      if (rlfm < 2) header()
+      exit rlbad
+    }
+  '
+}
+
 # Reject agents Antigravity would skip or leave without tools, before writing anything.
 invalid=0
 for a in $(agent_sources); do
@@ -307,6 +405,14 @@ for a in $(skill_sources); do
     invalid=1
   fi
 done
+# Rules with a path or form that cannot be mirrored faithfully are rejected.
+for a in $(rule_sources); do
+  src "$a" | convert_rule "$a" > /dev/null || invalid=1
+done
+for a in $(nested_rules); do
+  echo "$a: nested rule files are not supported; Antigravity only reads files directly in .agents/rules/" >&2
+  invalid=1
+done
 [ $invalid = 0 ] || exit 1
 
 # Build every generated file in $out.
@@ -327,6 +433,12 @@ for f in $(skill_extras); do
   echo "$f: only SKILL.md is copied to .claude/skills" >&2
 done
 
+for a in $(rule_sources); do
+  dest=.agents/rules/${a##*/}
+  mkdir -p "$out/.agents/rules"
+  src "$a" | convert_rule "$a" > "$out/$dest" 2> "$warn/$(echo "$dest" | tr / _)"
+done
+
 # The source a generated file is built from.
 source_of() {
   case $1 in
@@ -334,6 +446,7 @@ source_of() {
     .github/agents/*) n=${1##*/}; echo ".claude/agents/${n%.agent.md}.md" ;;
     .codex/agents/*) n=${1##*/}; echo ".claude/agents/${n%.toml}.md" ;;
     .claude/skills/*) n=${1#.claude/skills/}; echo ".agents/skills/$n" ;;
+    .agents/rules/*) echo ".claude/rules/${1##*/}" ;;
   esac
 }
 
@@ -373,11 +486,11 @@ generated=$(cd "$out" && find . -type f | sed 's|^\./||' | sort)
 # marker) are left alone. With --staged, agents only in the index count too.
 stale=$(
   {
-    for f in "$root"/.agents/agents/*.md "$root"/.github/agents/*.agent.md "$root"/.codex/agents/*.toml "$root"/.claude/skills/*/SKILL.md; do
+    for f in "$root"/.agents/agents/*.md "$root"/.github/agents/*.agent.md "$root"/.codex/agents/*.toml "$root"/.claude/skills/*/SKILL.md "$root"/.agents/rules/*.md; do
       if [ -e "$f" ]; then echo "${f#"$root"/}"; fi
     done
     if [ "$mode" = --staged ]; then
-      git -C "$root" ls-files -- '.agents/agents/*.md' '.github/agents/*.agent.md' '.codex/agents/*.toml' '.claude/skills/*/SKILL.md'
+      git -C "$root" ls-files -- '.agents/agents/*.md' '.github/agents/*.agent.md' '.codex/agents/*.toml' '.claude/skills/*/SKILL.md' '.agents/rules/*.md'
     fi
   } | sort -u | while read -r f; do
     if [ ! -e "$out/$f" ] && has_marker "$f"; then echo "$f"; fi

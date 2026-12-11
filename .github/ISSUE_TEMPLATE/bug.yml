@@ -1,0 +1,65 @@
+name: Bug
+description: Report something that doesn't work as expected.
+type: Bug
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: One or two sentences on what goes wrong.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. ...
+        2. ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+      description: What should happen.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual
+      description: What happens instead. Paste error messages and logs here.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, tool and version, branch or commit.
+  - type: textarea
+    id: cause
+    attributes:
+      label: Cause
+      description: Where it goes wrong, if known (file and line).
+  - type: textarea
+    id: decisions
+    attributes:
+      label: Decisions
+      description: Anything already decided about the fix.
+  - type: textarea
+    id: to-check
+    attributes:
+      label: To check before fixing
+      description: Open questions to settle first.
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: How we know it's fixed.
+      placeholder: |
+        - [ ] ...
+    validations:
+      required: true

@@ -364,3 +364,79 @@ assert not [r for r in allow if r.startswith("Bash(git")], allow'
   grep -q '^description:.*Light task' "$REAL_ROOT/.claude/agents/developer.md"
   grep -q '^- On a Light task (no Tester tests): make only the edit described and keep the existing tests passing\.$' "$REAL_ROOT/.claude/agents/developer.md"
 }
+
+# --- handoffs and the Tool Caller
+
+@test "given AGENTS.md, when reading the handoff rule, then handoffs give file paths, the diff and the commands, never pasted file contents" {
+  line=$(grep -m1 '^- Every handoff' "$REAL_ROOT/AGENTS.md")
+  [ -n "$line" ]
+  [[ "$line" == *"stack and exact commands"* ]]
+  [[ "$line" == *"file paths"* ]]
+  [[ "$line" == *"the diff"* ]]
+  [[ "$line" == *"never pasted file contents"* ]]
+}
+
+@test "given AGENTS.md, when reading the Tool Caller bullet, then it is for wide searches and doc lookups, not test, lint or scan runs" {
+  line=$(grep -m1 '^- .*Tool Caller' "$REAL_ROOT/AGENTS.md")
+  [ -n "$line" ]
+  [[ "$line" == *"wide searches"* ]]
+  [[ "$line" == *"doc lookups"* ]]
+  [[ "$line" != *"test/lint/scan runs"* ]]
+  [[ "$line" != *"high-output"* ]]
+}
+
+@test "given AGENTS.md, when reading the Tool Caller bullet, then test, lint and scan commands run yourself printing only failures, and single reads and greps stay yourself" {
+  line=$(grep -m1 '^- .*Tool Caller' "$REAL_ROOT/AGENTS.md")
+  [ -n "$line" ]
+  [[ "$line" == *"run test, lint and scan commands yourself"* ]]
+  [[ "$line" == *"only the failures"* ]]
+  [[ "$line" == *"grep"* ]]
+  [[ "$line" == *"tail"* ]]
+  [[ "$line" == *"single file reads and greps yourself"* ]]
+}
+
+@test "given the AGENTS.md agents table, when reading the tool-caller row, then its Job is wide searches and doc lookups, not test or lint runs" {
+  row=$(grep -m1 '^| `tool-caller`' "$REAL_ROOT/AGENTS.md")
+  [ -n "$row" ]
+  job=$(printf '%s\n' "$row" | awk -F'|' '{print $4}')
+  [ -n "$job" ]
+  [[ "${job,,}" == *"search"* ]]
+  [[ "${job,,}" == *"doc lookups"* ]]
+  [[ "${job,,}" != *"test"* ]]
+  [[ "${job,,}" != *"lint"* ]]
+  [[ "${job,,}" != *"high-output"* ]]
+}
+
+@test "given the tool-caller agent, when reading its description, then it covers searches and doc lookups but not test, lint or security runs" {
+  line=$(grep -m1 '^description:' "$REAL_ROOT/.claude/agents/tool-caller.md")
+  [ -n "$line" ]
+  [[ "${line,,}" == *"search"* ]]
+  [[ "${line,,}" == *"doc lookups"* ]]
+  [[ "${line,,}" != *"test"* ]]
+  [[ "${line,,}" != *"lint"* ]]
+  [[ "${line,,}" != *"security runs"* ]]
+}
+
+@test "given the tool-caller agent, when reading its body, then running tests is not its job but searches still are" {
+  body=$(awk 'fm >= 2 {print; next} /^---[[:space:]]*$/ {fm++}' "$REAL_ROOT/.claude/agents/tool-caller.md")
+  [ -n "$body" ]
+  [[ "$body" == *"# Tool Caller"* ]]
+  [[ "$body" == *"Searches:"* ]]
+  [[ "${body,,}" != *"pass/fail"* ]]
+  [[ "${body,,}" != *"test, lint"* ]]
+  [[ "${body,,}" != *"test run"* ]]
+}
+
+@test "given the generated tool-caller copies, when reading each description, then none mentions test, lint or security runs and each mentions search" {
+  for pair in \
+    ".agents/agents/tool-caller.md|^description:" \
+    ".github/agents/tool-caller.agent.md|^description:" \
+    ".codex/agents/tool-caller.toml|^description = "; do
+    f="$REAL_ROOT/${pair%%|*}"
+    line=$(grep -m1 -E "${pair#*|}" "$f")
+    [ -n "$line" ]
+    [[ "${line,,}" == *"search"* ]]
+    [[ "${line,,}" != *"test, lint"* ]]
+    [[ "${line,,}" != *"security runs"* ]]
+  done
+}

@@ -1,6 +1,6 @@
 # Lessons Learned
 
-Shared by every tool (Claude Code, Antigravity CLI, Codex, Copilot): read it before starting a task, and add to it after one. One line per lesson: `- <rule> — <why>`. Keep under 30 lines; merge or drop stale entries.
+Shared by every tool (Claude Code, Antigravity CLI, Codex, Copilot): read it before starting a task. Add a lesson when a mistake repeats or a fix needed a non-obvious workaround; a one-off slip doesn't need one. A lesson that only applies to some files belongs in a scoped rule in `.claude/rules/` instead. Antigravity's `/learn` and a Codex retrospective ("what went wrong, and what rule would have prevented it?") can draft one. One line per lesson: `- <rule> — <why>`. Keep under 30 lines; merge or drop stale entries.
 
 - Use POSIX classes like `[^[:space:]]` in awk, not `\S` — mawk/BSD awk do not support Perl escapes.
 - Strip a trailing `\r` before parsing frontmatter and validate generated config (e.g. with `tomllib`) — a CRLF source silently produced invalid TOML.

@@ -16,7 +16,7 @@ description: Commit a finished task with a Conventional Commits message, then pu
    - Description: imperative, lower case, no final period. Example: `fix(api): handle null response from upstream`.
    - Add a body when the why isn't obvious from the diff.
 4. Keep each commit atomic: one logical change, and the branch working after it.
-5. Add any mistake or workaround from the task to `.ai/lessons-learned.md`, in the same commit.
+5. If a mistake repeated or needed a workaround, add a lesson to `.ai/lessons-learned.md` in the same commit.
 6. A fix to a commit that isn't merged yet goes into that commit; use the `fixup-commits` skill.
 
 ## Open the PR

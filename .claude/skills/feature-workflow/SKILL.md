@@ -19,7 +19,7 @@ Plan approved → per task, by track → commit → next task → branch review 
 
 1. **Plan.** Read `.ai/lessons-learned.md`. Detect the stack and its test, lint and security commands. Search the web for library docs. Present the plan with the `write-plan` skill, marking each task's track and listing its Done when criteria, and wait for approval.
 2. **Build** (Full tasks). Write failing tests first, then make them pass: the Orchestrator does it, or sends the Developer the task, stack and test command. For complex test design (many edge cases, mocks of external APIs, tricky state), send the Tester first, then give the Developer its approved tests. Confirm the test run passes; send weak or off-target work back.
-3. **Commit** with the `git` CLI and the `commit-and-pr` skill once tests, lint and security checks pass. Add any mistake or workaround to `.ai/lessons-learned.md`. Then start the next task.
+3. **Commit** with the `git` CLI and the `commit-and-pr` skill once tests, lint and security checks pass. Add a lesson to `.ai/lessons-learned.md` when a mistake repeated or needed a workaround. Then start the next task.
 4. **Branch review.** Write the whole branch diff to a file and send the Reviewer its path, the plan's Done when and the lint and security results, once before the PR (the Reviewer runs no commands). Skip it only when every task was Light. Fix valid findings (reject noise), folding them into their commits with the `fixup-commits` skill, then re-run the review. Open the PR only when the branch review has no open findings.
 5. **PR.** When all tasks are committed, push the branch and open a PR to `main` with the GitHub plugin (`commit-and-pr` skill).
 

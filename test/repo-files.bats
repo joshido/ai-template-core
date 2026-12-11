@@ -263,3 +263,104 @@ assert not [r for r in allow if r.startswith("Bash(git")], allow'
   grep -q '^| `.agents/skills/`' "$REAL_ROOT/README.md"
   grep -q '^| `.claude/skills/`' "$REAL_ROOT/README.md"
 }
+
+# --- task tracks (Full / Light) ----------------------------------------------
+
+@test "given AGENTS.md, when reading the Workflow, then it defines a Full track and a Light track and the Full track names Tester, Developer and Reviewer" {
+  grep -q '^- \*\*Full\*\* track:' "$REAL_ROOT/AGENTS.md"
+  grep -q '^- \*\*Light\*\* track:' "$REAL_ROOT/AGENTS.md"
+  line=$(grep -iE '(\*\*full\*\*|full track|track.*full)' "$REAL_ROOT/AGENTS.md" | grep -i 'tester' | grep -i 'developer' | grep -i 'reviewer' | head -n 1)
+  [ -n "$line" ]
+}
+
+@test "given AGENTS.md, when reading the Full track line, then it lists code or scripts, hooks, CI and permission or security settings" {
+  line=$(grep -i 'full' "$REAL_ROOT/AGENTS.md" | grep -i 'track' | grep -i 'hook' | head -n 1)
+  [ -n "$line" ]
+  [[ "${line,,}" == *"code"* || "${line,,}" == *"script"* ]]
+  [[ "${line,,}" == *"hooks"* ]]
+  [[ "$line" == *"CI"* ]]
+  [[ "${line,,}" == *"permission"* || "${line,,}" == *"security"* ]]
+}
+
+@test "given AGENTS.md, when reading the Light track line, then it has no Tester and no per-task review" {
+  line=$(grep -i 'light' "$REAL_ROOT/AGENTS.md" | grep -i 'track' | grep -i 'no tester' | head -n 1)
+  [ -n "$line" ]
+  [[ "${line,,}" == *"per-task review"* ]]
+}
+
+@test "given AGENTS.md, when reading the Workflow, then a branch review of the whole diff comes before the PR step and a single Full task is exempt" {
+  review_ln=$(grep -n -E '^[0-9]+\. \*\*Branch review' "$REAL_ROOT/AGENTS.md" | head -n 1 | cut -d: -f1)
+  pr_ln=$(grep -n '\*\*PR\.\*\*' "$REAL_ROOT/AGENTS.md" | head -n 1 | cut -d: -f1)
+  [ -n "$review_ln" ]
+  [ -n "$pr_ln" ]
+  [ "$review_ln" -lt "$pr_ln" ]
+  line=$(sed -n "${review_ln}p" "$REAL_ROOT/AGENTS.md")
+  [[ "${line,,}" == *"reviewer"* ]]
+  [[ "${line,,}" == *"whole"* ]]
+  [[ "${line,,}" == *"single full"* ]]
+}
+
+@test "given AGENTS.md, when reading the Light track, then a Light change that breaks a pinning test is fixed by the Orchestrator in the same task" {
+  line=$(grep -i 'light' "$REAL_ROOT/AGENTS.md" | grep -i 'test' | grep -i 'same task' | head -n 1)
+  [ -n "$line" ]
+  [[ "${line,,}" == *"orchestrator"* ]]
+}
+
+@test "given AGENTS.md, when reading the rules, then Never skip a step is scoped to the task's track" {
+  line=$(grep -m1 'Never skip a step' "$REAL_ROOT/AGENTS.md")
+  [ -n "$line" ]
+  [[ "${line,,}" == *"track"* ]]
+}
+
+@test "given the write-plan skill, when reading the task table, then it has a Track column and explains Full and Light" {
+  f="$REAL_ROOT/.agents/skills/write-plan/SKILL.md"
+  hdr=$(grep -m1 -E '^\| *#' "$f")
+  [ -n "$hdr" ]
+  [[ "$hdr" == *"Track"* ]]
+  grep -q 'Full' "$f"
+  grep -q 'Light' "$f"
+}
+
+@test "given the commit-and-pr skill, when reading it, then it requires the branch review before opening the PR and ties the review check to the track" {
+  f="$REAL_ROOT/.agents/skills/commit-and-pr/SKILL.md"
+  grep -qi 'branch review' "$f"
+  grep -qi 'track' "$f"
+}
+
+@test "given the reviewer agent, when reading its description, then it covers a task or the whole branch" {
+  line=$(grep -m1 '^description:' "$REAL_ROOT/.claude/agents/reviewer.md")
+  [ -n "$line" ]
+  [[ "${line,,}" == *"branch"* ]]
+  [[ "${line,,}" == *"task"* ]]
+}
+
+@test "given README.md, when reading Workflow Overview, then it shows the Full and Light tracks and a branch review" {
+  section=$(awk '/^## /{in_s = ($0 == "## Workflow Overview"); next} in_s' "$REAL_ROOT/README.md")
+  [ -n "$section" ]
+  [[ "$section" == *"Full"* ]]
+  [[ "$section" == *"Light"* ]]
+  [[ "${section,,}" == *"branch review"* ]]
+}
+
+@test "given the real repo, when running sync-agent-files.sh --check, then the generated skills and agents are in sync" {
+  run bash "$REAL_ROOT/scripts/sync-agent-files.sh" --check
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "given AGENTS.md, when a task mixes tracks or the track is unclear, then it is Full" {
+  grep -qi 'touches anything on the Full list is Full' "$REAL_ROOT/AGENTS.md"
+  grep -qi 'when unsure, choose Full' "$REAL_ROOT/AGENTS.md"
+  grep -qi 'when unsure, choose Full' "$REAL_ROOT/.agents/skills/write-plan/SKILL.md"
+}
+
+@test "given AGENTS.md, when the branch review has findings, then it is re-run and the PR waits for it" {
+  line=$(grep -E '^[0-9]+\. \*\*Branch review' "$REAL_ROOT/AGENTS.md")
+  [[ "$line" == *"re-run the review"* ]]
+  [[ "$line" == *"Never open the PR with open branch-review findings"* ]]
+}
+
+@test "given the developer agent, when it gets a Light task, then it makes only the described edit and keeps the tests passing" {
+  grep -q '^description:.*Light task' "$REAL_ROOT/.claude/agents/developer.md"
+  grep -q '^- On a Light task (no Tester tests): make only the edit described and keep the existing tests passing\.$' "$REAL_ROOT/.claude/agents/developer.md"
+}

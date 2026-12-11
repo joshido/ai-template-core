@@ -74,5 +74,5 @@ Delete `GEMINI.md` and the `.gemini/` folder, replace `CLAUDE.md` with the impor
 ## Workflow Overview
 
 ```
-Plan approved → Tester → Developer → Reviewer → commit → next task → PR
+Plan approved → per task: Full (Tester → Developer → Reviewer) or Light (direct edit) → commit → next task → branch review → PR
 ```

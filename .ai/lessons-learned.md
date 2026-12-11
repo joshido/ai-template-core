@@ -14,3 +14,4 @@ Shared by every tool (Claude Code, Antigravity CLI, Codex, Copilot): read it bef
 - A copied folder (skills) has two sources of truth for what to copy: in --staged mode list files from the index, never the working tree.
 - In GitHub Actions, never `npm install --global` — the runner cannot write to `/usr/local`; install with `--prefix "$HOME/..."` and append its `node_modules/.bin` to `$GITHUB_PATH`.
 - When you add a commit-message check, make bots conform too (Dependabot `commit-message.prefix`) — otherwise their PRs fail it and cannot be amended.
+- In a doc test, anchor on the exact line (a numbered step, a bold marker), not the first line matching some words — a summary line that reused the words was matched instead.

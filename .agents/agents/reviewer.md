@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Reviews one task's implementation for spec compliance, correctness, quality and security, and reports findings without editing code.
+description: Reviews one task's implementation, or the whole branch before the PR, for spec compliance, correctness, quality and security, and reports findings without editing code.
 model: pro
 tools:
   - run_command

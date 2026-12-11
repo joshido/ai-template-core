@@ -17,6 +17,36 @@ warn="$scratch/warn"
 mkdir "$warn"
 trap 'rm -rf "$out" "$scratch"' EXIT
 
+# Plugins that work only in Claude Code and Copilot CLI. They are dropped from the
+# "Plugins: a, b." sentences in the Antigravity and Codex agents.
+claude_only_plugins="|Code Review|PR Review Toolkit|Code Simplifier|Commit Commands|"
+
+# awk functions: remove the Claude-only plugins (the drop variable) from a
+# "Plugins: a, b." sentence. Drops the whole sentence, and its leading space, if
+# none are left. Lines that need no change are returned as they are.
+plugin_filter='
+  function filter(line,   pre, post, items, n, i, kept, dropped) {
+    if (!match(line, /Plugins: [^.]*\./)) return line
+    pre = substr(line, 1, RSTART - 1); post = substr(line, RSTART + RLENGTH)
+    n = split(substr(line, RSTART + 9, RLENGTH - 10), items, /, /)
+    for (i = 1; i <= n; i++) {
+      if (index(drop, "|" items[i] "|")) dropped = 1
+      else kept = kept (kept == "" ? "" : ", ") items[i]
+    }
+    if (!dropped) return line
+    if (kept == "") { sub(/ $/, "", pre); return pre post }
+    return pre "Plugins: " kept "." post
+  }
+  # A removed line also takes the blank line after it when the line before it was
+  # blank (or there is none), so no double blank is left and no paragraphs merge.
+  function emit(line,   l) {
+    l = filter(line)
+    if (l ~ /^[ \t]*$/ && line !~ /^[ \t]*$/) { skipblank = !emitted || lastblank; return }
+    if (line == "" && skipblank) { skipblank = 0; return }
+    skipblank = 0; emitted = 1; lastblank = (l ~ /^[ \t]*$/); print l
+  }
+'
+
 # Print a source file from the index (--staged) or the working tree.
 src() {
   if [ "$mode" = --staged ]; then git -C "$root" show ":$1"; else cat "$root/$1"; fi | sed "s/$(printf '\r')\$//"
@@ -38,7 +68,7 @@ agent_sources() {
 # The model comes from antigravity-model: or copilot-model: in the source; Claude's
 # own model: is dropped. Without one, the target uses its default model.
 convert_agent() { # $1 = antigravity | copilot, $2 = source path
-  awk -v fmt="$1" -v source="$2" -v script="$script" '
+  awk -v fmt="$1" -v source="$2" -v script="$script" -v drop="$claude_only_plugins" "$plugin_filter"'
     function trim(s) { gsub(/^[ \t"]+|[ \t"]+$/, "", s); return s }
     BEGIN {
       if (fmt == "antigravity") {
@@ -83,7 +113,7 @@ convert_agent() { # $1 = antigravity | copilot, $2 = source path
       else if ($0 ~ "^" fmt "-model:") { model = $0; sub(/^[a-z]+-model:[ \t]*/, "", model) }
       next
     }
-    { print }
+    { if (fmt == "antigravity") emit($0); else print }
   '
 }
 
@@ -91,7 +121,7 @@ convert_agent() { # $1 = antigravity | copilot, $2 = source path
 # Keeps name, description and the body; codex-model: and codex-sandbox: become
 # model and sandbox_mode. Claude's own model: is dropped.
 convert_codex() { # $1 = source path
-  awk -v source="$1" -v script="$script" '
+  awk -v source="$1" -v script="$script" -v drop="$claude_only_plugins" "$plugin_filter"'
     function trim(s) { gsub(/^[ \t"]+|[ \t"]+$/, "", s); return s }
     function value(s) { sub(/^[a-z-]+:/, "", s); return trim(s) }
     function esc(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); return s }
@@ -114,7 +144,7 @@ convert_codex() { # $1 = source path
       next
     }
     fm == 2 && !started && $0 ~ /^[ \t]*$/ { next }
-    fm == 2 { started = 1; print }
+    fm == 2 { started = 1; emit($0) }
     END { print "\047\047\047" }
   '
 }
@@ -160,6 +190,12 @@ for a in $(agent_sources); do
   done
   if ! src "$a" | awk '/^---[ \t]*$/ && fm < 2 { fm++; next } fm == 2 && $0 !~ /^[ \t]*$/ { found = 1 } END { exit !found }'; then
     echo "$a: body is empty" >&2
+    invalid=1
+  elif ! src "$a" | awk -v drop="$claude_only_plugins" "$plugin_filter"'
+      /^---[ \t]*$/ && fm < 2 { fm++; next }
+      fm == 2 && filter($0) !~ /^[ \t]*$/ { found = 1 }
+      END { exit !found }'; then
+    echo "$a: body is empty after removing Claude-only plugins" >&2
     invalid=1
   fi
   # A tools: line with no Antigravity tool would give the agent no tools at all.

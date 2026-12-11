@@ -12,7 +12,7 @@ current=$(git -C "$root" config --get core.hooksPath || true)
 [ "$current" = .githooks ] && exit 0
 
 if [ -n "$current" ]; then
-  echo "core.hooksPath is already '$current'. To keep agent files in sync and block fixup pushes, call .githooks/pre-commit and .githooks/pre-push from your own hooks." >&2
+  echo "core.hooksPath is already '$current'. To keep agent files in sync, block fixup pushes and enforce Conventional Commits, call .githooks/pre-commit, .githooks/pre-push and .githooks/commit-msg from your own hooks." >&2
   exit 0
 fi
 
@@ -21,7 +21,7 @@ case $hooks in /*) ;; *) hooks="$root/$hooks" ;; esac
 for f in "$hooks"/*; do
   case $f in *.sample) continue ;; esac
   if [ -f "$f" ]; then
-    echo "Custom hooks found in $hooks. To keep agent files in sync and block fixup pushes, call .githooks/pre-commit and .githooks/pre-push from your own hooks." >&2
+    echo "Custom hooks found in $hooks. To keep agent files in sync, block fixup pushes and enforce Conventional Commits, call .githooks/pre-commit, .githooks/pre-push and .githooks/commit-msg from your own hooks." >&2
     exit 0
   fi
 done

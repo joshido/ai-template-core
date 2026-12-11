@@ -4,3 +4,4 @@ Read before starting any task. One line per lesson: `- <rule> — <why>`. Keep u
 
 - In bats, assert negations with `run ! cmd`, never a bare `! cmd` mid-test — bash errexit ignores negated commands, so the assert never fails.
 - Use POSIX classes like `[^[:space:]]` in awk, not `\S` — mawk/BSD awk do not support Perl escapes.
+- A negative-path test can pass for the wrong reason while the code under test is missing; pair it with a positive assertion first.

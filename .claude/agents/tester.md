@@ -1,6 +1,6 @@
 ---
 name: tester
-description: Writes BDD tests (Given/When/Then) for one task before implementation. Use after a plan is approved, before the developer.
+description: Optional: writes BDD tests (Given/When/Then) for one task with complex test design (many edge cases, external API mocks, tricky state). Routine tasks get their tests from the Developer.
 model: sonnet
 antigravity-model: pro
 copilot-model: Claude Sonnet 5.5 (copilot)

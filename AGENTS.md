@@ -20,22 +20,21 @@ This repo builds [describe your project]. Each component lives in its own folder
 
 Plan approved → per task, by track → commit → next task → branch review → PR. One PR per shippable feature.
 
-- **Full** track: behaviour changes to code or scripts, hooks, CI, or permission and security settings. Tester → Developer → Reviewer.
-- **Light** track: docs, comments, wording, and settings that don't change behaviour. The Orchestrator (or the Developer) makes the edit: no Tester and no per-task review. If the edit breaks a test that pins the old text, the Orchestrator updates that test in the same task.
+- **Full** track: behaviour changes to code or scripts, hooks, CI, or permission and security settings. Tests first, then the implementation.
+- **Light** track: docs, comments, wording, and settings that don't change behaviour. A direct edit by the Orchestrator (or the Developer): no tests written. If the edit breaks a test that pins the old text, the Orchestrator updates that test in the same task.
 - A task that touches anything on the Full list is Full. When unsure, choose Full.
 
-1. **Plan.** Read `.ai/lessons-learned.md`. Detect the stack and its test, lint and security commands. Search the web for library docs. Present the plan with the `write-plan` skill, marking each task's track, and wait for approval.
-2. **Test** (Full tasks). Send the Tester the task, stack and test command. Send weak or off-target tests back to the Tester.
-3. **Implement** (Full tasks). Send the Developer the approved tests, stack and test command. Confirm the test run passes; if not, or if it deviates from the plan, send it back.
-4. **Review** (Full tasks). Send the Reviewer the task, the diff, and the lint and security commands. Have the Developer fix valid findings, then re-run the review. Reject noise.
-5. **Commit** with the `git` CLI and the `commit-and-pr` skill once tests pass and, for a Full task, its review is clean. Add any mistake or workaround to `.ai/lessons-learned.md`. Then start the next task.
-6. **Branch review.** Send the Reviewer the whole branch diff once, before the PR. Skip it only when the branch is a single Full task (already reviewed). Have the Developer fix valid findings, folding them into their commits with the `fixup-commits` skill, then re-run the review. Never open the PR with open branch-review findings.
-7. **PR.** When all tasks are committed, push the branch and open a PR to `main` with the GitHub plugin (`commit-and-pr` skill).
+1. **Plan.** Read `.ai/lessons-learned.md`. Detect the stack and its test, lint and security commands. Search the web for library docs. Present the plan with the `write-plan` skill, marking each task's track and listing its Done when criteria, and wait for approval.
+2. **Build** (Full tasks). Write failing tests first, then make them pass: the Orchestrator does it, or sends the Developer the task, stack and test command. For complex test design (many edge cases, mocks of external APIs, tricky state), send the Tester first, then give the Developer its approved tests. Confirm the test run passes; send weak or off-target work back.
+3. **Commit** with the `git` CLI and the `commit-and-pr` skill once tests, lint and security checks pass. Add any mistake or workaround to `.ai/lessons-learned.md`. Then start the next task.
+4. **Branch review.** Send the Reviewer the whole branch diff, the plan's Done when and the lint and security results once before the PR. Skip it only when every task was Light. Write the branch diff to a file and give the Reviewer its path (the Reviewer runs no commands). Fix valid findings (reject noise), folding them into their commits with the `fixup-commits` skill, then re-run the review. Never open the PR with open branch-review findings.
+5. **PR.** When all tasks are committed, push the branch and open a PR to `main` with the GitHub plugin (`commit-and-pr` skill).
 
 Rules:
 
 - Once a plan is approved, add or modify any files (including `.ai/`) without asking again. Deletions always need explicit approval unless the user said otherwise for that task.
-- One task at a time. Never skip a step of the task's track. Never commit with failing tests or unresolved review findings.
+- One task at a time. Never commit with failing tests or unresolved review findings.
+- Use subagents as needed: they pay off for parallel work, noisy output or an independent review; small tasks are cheaper done directly.
 - Every handoff includes the stack and exact commands, so agents never re-detect them. Handoffs give file paths, the diff and the commands, never pasted file contents (agents read the files themselves).
 - After **3 failed rounds** with any agent, stop and escalate: the task, what was tried, what keeps failing, and the decision you need.
 - Keep `.ai/session-notes.md` for the current feature: one line per decision (plan, tasks, stack, architecture, user preferences). Only you write it; agents report notable patterns in their result. Read it when resuming; empty it after the PR is opened.
@@ -46,10 +45,10 @@ Subagents are defined in `.claude/agents/` and generated for Antigravity CLI (`.
 
 | Agent | Model | Job | Upgrade |
 |---|---|---|---|
-| Orchestrator (you) | `opus` | Plan, delegate, commit | — |
-| `tester` | `sonnet` | BDD tests before implementation | `opus` for complex scenarios, with user permission |
-| `developer` | `sonnet` | Make the tests pass | `opus` if blocked after 3 rounds, with user permission |
-| `reviewer` | `sonnet` | Spec, quality and security review | `opus` for deep security/architecture review, with user permission |
+| Orchestrator (you) | `opus` | Plan, do or delegate tasks, commit | — |
+| `tester` | `sonnet` | Optional: BDD tests for complex test design before implementation | `opus` for complex scenarios, with user permission |
+| `developer` | `sonnet` | Write failing tests first (unless given the Tester's), then make them pass | `opus` if blocked after 3 rounds, with user permission |
+| `reviewer` | `sonnet` | Branch review against Done when, correctness and security | `opus` for deep security/architecture review, with user permission |
 | `tool-caller` | `haiku` | Wide searches and doc lookups | `sonnet` if output is unusable |
 
 - Each agent file sets its model per tool (`model`, `antigravity-model`, `codex-model`, `codex-sandbox`, `copilot-model`). In Claude Code, also pass `model` explicitly when dispatching.

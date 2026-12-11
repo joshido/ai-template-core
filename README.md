@@ -51,7 +51,7 @@ A project-agnostic four-agent AI development workflow for Claude Code, Antigravi
 
 - **Workflow** → edit `AGENTS.md` only. Run `scripts/sync-agent-files.sh` (or just commit) to update the agent copies.
 - **Skills** → add or edit `.agents/skills/<name>/SKILL.md`, then commit; only `SKILL.md` is copied to `.claude/skills/`.
-- **Agent behavior** → edit the file in `.claude/agents/`, then commit. The Antigravity, Codex and Copilot versions keep `name` and `description`; Antigravity and Copilot also keep `tools` (mapped to each tool's names), while Codex limits access with `codex-sandbox`. Antigravity has no file-search or web-fetch tool, so Glob, Grep and WebFetch are dropped from its agents (search goes through `run_command`). `disallowedTools:` removes tools (the reviewer can't edit files); the Antigravity and Copilot versions get an explicit list without them, and the Copilot list keeps the GitHub MCP tools (`github/*`) but no other MCP servers. Copilot groups tools, so disallowing Write or Edit removes all editing and disallowing Grep or Glob removes all search.
+- **Agent behavior** → edit the file in `.claude/agents/`, then commit. The Antigravity, Codex and Copilot versions keep `name` and `description`; Antigravity and Copilot also keep `tools` (mapped to each tool's names), while Codex limits access with `codex-sandbox`. Antigravity has no file-search or web-fetch tool, so Glob, Grep and WebFetch are dropped from its agents (search goes through `run_command`). The reviewer is made read-only with a `tools:` allowlist (Read, Grep, Glob). `disallowedTools:` is the general option that removes tools from the default set; the Antigravity and Copilot versions get an explicit list without them, and the Copilot list keeps the GitHub MCP tools (`github/*`) but no other MCP servers. Copilot groups tools, so disallowing Write or Edit removes all editing and disallowing Grep or Glob removes all search.
 - **Check on stop** → opt in by setting `CHECK_ON_STOP=1`, for example in `.claude/settings.local.json` under `"env"`; Claude Code then runs `scripts/check.sh` when a session stops with uncommitted changes and keeps working if it fails.
 - **Models** → set per tool in each file in `.claude/agents/`:
   - `model:` — Claude Code alias (`opus`, `sonnet`, `haiku`), resolves to the latest release. To pin a version, set `ANTHROPIC_DEFAULT_OPUS_MODEL`, `ANTHROPIC_DEFAULT_SONNET_MODEL` or `ANTHROPIC_DEFAULT_HAIKU_MODEL`.
@@ -77,5 +77,5 @@ Delete `GEMINI.md` and the `.gemini/` folder, replace `CLAUDE.md` with the impor
 ## Workflow Overview
 
 ```
-Plan approved → per task: Full (Tester → Developer → Reviewer) or Light (direct edit) → commit → next task → branch review → PR
+Plan approved → per task: Full (tests first → implementation) or Light (direct edit) → commit → next task → branch review → PR
 ```

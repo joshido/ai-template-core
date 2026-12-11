@@ -15,3 +15,4 @@ Shared by every tool (Claude Code, Antigravity CLI, Codex, Copilot): read it bef
 - In GitHub Actions, never `npm install --global` — the runner cannot write to `/usr/local`; install with `--prefix "$HOME/..."` and append its `node_modules/.bin` to `$GITHUB_PATH`.
 - When you add a commit-message check, make bots conform too (Dependabot `commit-message.prefix`) — otherwise their PRs fail it and cannot be amended.
 - In a doc test, anchor on the exact line (a numbered step, a bold marker), not the first line matching some words — a summary line that reused the words was matched instead.
+- When folding a fix into an earlier commit, put new tests next to that commit's tests, not at the file end — appended tests conflict with later commits on autosquash.

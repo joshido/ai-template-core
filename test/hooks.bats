@@ -34,6 +34,19 @@ setup() {
   g show HEAD:.github/agents/beta.agent.md | grep -q '^description: Edited\.'
 }
 
+@test "given a staged new skill source, when committing, then the generated Claude skill lands in the same commit" {
+  mkdir -p "$REPO/.agents/skills/foo"
+  printf -- '---\nname: foo\ndescription: Foo skill.\n---\n\n# Foo\n' > "$REPO/.agents/skills/foo/SKILL.md"
+  g add .agents/skills/foo/SKILL.md
+  run g commit -m "feat(skills): add foo"
+  [ "$status" -eq 0 ]
+  files=$(g show --name-only --format= HEAD)
+  [[ "$files" == *".agents/skills/foo/SKILL.md"* ]]
+  [[ "$files" == *".claude/skills/foo/SKILL.md"* ]]
+  g show HEAD:.claude/skills/foo/SKILL.md | grep -q '^<!-- Generated from .agents/skills/foo/SKILL.md by scripts/sync-agent-files.sh'
+  [ -z "$(g status --porcelain)" ]
+}
+
 @test "given a hand-edited generated file staged, when committing, then the commit is rejected" {
   make_synced_repo_hooks
   echo "hand edit" >> "$REPO/.agents/agents/alpha.md"

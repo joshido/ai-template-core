@@ -2,6 +2,7 @@
 # Generate tool-specific copies of the Claude Code subagents:
 #   .claude/agents/*.md -> .agents/agents/*.md (Antigravity CLI), .github/agents/*.agent.md (Copilot),
 #                          .codex/agents/*.toml (Codex)
+#   .agents/skills/<name>/SKILL.md -> .claude/skills/<name>/SKILL.md (Claude Code)
 # Usage: sync-agent-files.sh [--check | --staged]
 #   --check   exit 1 if a generated file is missing, stale or out of date (for CI)
 #   --staged  read sources from the index and stage the results (for the pre-commit hook)
@@ -61,6 +62,26 @@ agent_sources() {
       [ -e "$f" ] && echo ".claude/agents/${f##*/}"
     done
   fi
+}
+
+# List skill sources (.agents/skills/<name>/SKILL.md), relative to the repo root.
+skill_sources() {
+  if [ "$mode" = --staged ]; then
+    git -C "$root" ls-files -- '.agents/skills'
+  else
+    for f in "$root"/.agents/skills/*/SKILL.md; do
+      [ -e "$f" ] && echo "${f#"$root"/}"
+    done
+  fi | grep -E '^\.agents/skills/[^/]+/SKILL\.md$' || true
+}
+
+# List the other files in skill folders. Only SKILL.md is copied.
+skill_extras() {
+  if [ "$mode" = --staged ]; then
+    git -C "$root" ls-files -- '.agents/skills'
+  else
+    (cd "$root" && find .agents/skills -type f 2>/dev/null | sort)
+  fi | grep -Ev '^\.agents/skills/[^/]+/SKILL\.md$' || true
 }
 
 # Convert a Claude Code subagent (stdin) to another tool's format.
@@ -162,6 +183,25 @@ convert_codex() { # $1 = source path
   '
 }
 
+# Convert a shared skill (stdin) to its Claude Code copy: the frontmatter as it is,
+# then the marker, then the body without its leading blank lines.
+convert_skill() { # $1 = source path
+  awk -v source="$1" -v script="$script" '
+    skfm < 2 && /^---[ \t]*$/ {
+      skfm++; print
+      if (skfm == 2) {
+        print ""
+        print "<!-- Generated from " source " by " script ". Edit that file instead. -->"
+        print ""
+      }
+      next
+    }
+    skfm == 1 { print; next }
+    !skbody && /^[ \t]*$/ { next }
+    { skbody = 1; print }
+  '
+}
+
 # Reject agents Antigravity would skip or leave without tools, before writing anything.
 invalid=0
 for a in $(agent_sources); do
@@ -254,6 +294,19 @@ for a in $(agent_sources); do
     invalid=1
   fi
 done
+# A skill needs frontmatter with a name matching its folder, and a description.
+for a in $(skill_sources); do
+  folder=${a#.agents/skills/}; folder=${folder%/SKILL.md}
+  ok=$(src "$a" | awk -v folder="$folder" '
+    NR == 1 && !/^---[ \t]*$/ { exit }
+    /^---[ \t]*$/ { if (++skfm == 2) { print (skname == folder && skdesc ? "yes" : "no"); exit } next }
+    skfm == 1 && /^name:/ { v = $0; sub(/^name:/, "", v); gsub(/^[ \t"\047]+|[ \t"\047]+$/, "", v); skname = v }
+    skfm == 1 && /^description:/ { v = $0; sub(/^description:/, "", v); gsub(/^[ \t"\047]+|[ \t"\047]+$/, "", v); if (v != "") skdesc = 1 }')
+  if [ "$ok" != yes ]; then
+    echo "$a: skill frontmatter must set name (matching its folder) and description" >&2
+    invalid=1
+  fi
+done
 [ $invalid = 0 ] || exit 1
 
 # Build every generated file in $out.
@@ -265,12 +318,22 @@ for a in $(agent_sources); do
   src "$a" | convert_codex "$a" > "$out/.codex/agents/${name%.md}.toml" 2> "$warn/.codex_agents_${name%.md}.toml"
 done
 
+for a in $(skill_sources); do
+  dest=.claude/skills/${a#.agents/skills/}
+  mkdir -p "$out/$(dirname "$dest")"
+  src "$a" | convert_skill "$a" > "$out/$dest" 2> "$warn/$(echo "$dest" | tr / _)"
+done
+for f in $(skill_extras); do
+  echo "$f: only SKILL.md is copied to .claude/skills" >&2
+done
+
 # The source a generated file is built from.
 source_of() {
   case $1 in
     .agents/agents/*) echo ".claude/agents/${1##*/}" ;;
     .github/agents/*) n=${1##*/}; echo ".claude/agents/${n%.agent.md}.md" ;;
     .codex/agents/*) n=${1##*/}; echo ".claude/agents/${n%.toml}.md" ;;
+    .claude/skills/*) n=${1#.claude/skills/}; echo ".agents/skills/$n" ;;
   esac
 }
 
@@ -310,11 +373,11 @@ generated=$(cd "$out" && find . -type f | sed 's|^\./||' | sort)
 # marker) are left alone. With --staged, agents only in the index count too.
 stale=$(
   {
-    for f in "$root"/.agents/agents/*.md "$root"/.github/agents/*.agent.md "$root"/.codex/agents/*.toml; do
+    for f in "$root"/.agents/agents/*.md "$root"/.github/agents/*.agent.md "$root"/.codex/agents/*.toml "$root"/.claude/skills/*/SKILL.md; do
       if [ -e "$f" ]; then echo "${f#"$root"/}"; fi
     done
     if [ "$mode" = --staged ]; then
-      git -C "$root" ls-files -- '.agents/agents/*.md' '.github/agents/*.agent.md' '.codex/agents/*.toml'
+      git -C "$root" ls-files -- '.agents/agents/*.md' '.github/agents/*.agent.md' '.codex/agents/*.toml' '.claude/skills/*/SKILL.md'
     fi
   } | sort -u | while read -r f; do
     if [ ! -e "$out/$f" ] && has_marker "$f"; then echo "$f"; fi
@@ -372,6 +435,7 @@ for f in $stale; do
     continue
   fi
   rm -f "$root/$f"
+  case $f in .claude/skills/*) rmdir "$(dirname "$root/$f")" 2>/dev/null || true ;; esac
   echo "Removed $f"
   if [ "$mode" = --staged ]; then git -C "$root" rm -q --cached --ignore-unmatch -- "$f"; fi
 done

@@ -12,13 +12,14 @@ A project-agnostic four-agent AI development workflow for Claude Code, Antigravi
 | `CLAUDE.md` | Import-only file (`@AGENTS.md`) so Claude Code reads `AGENTS.md` |
 | `.claude/agents/` | Subagents: tester, developer, reviewer, tool-caller |
 | `.agents/agents/`, `.codex/agents/`, `.github/agents/` | Generated Antigravity CLI, Codex and Copilot versions of the subagents — never edit by hand |
-| `.ai/plan-template.md` | Required format for presenting implementation plans |
+| `.agents/skills/` | Shared skills: `write-plan`, `commit-and-pr`, `fixup-commits` |
+| `.claude/skills/` | Generated copies of the shared skills for Claude Code — never edit by hand |
 | `.ai/lessons-learned.md` | Short log of mistakes and how to avoid them |
 | `.ai/session-notes.md` | Orchestrator notes for the current feature (created on first use) |
 | `.claude/settings.json` | Claude Code settings: enables the GitHub plugin, sets permissions (allows the test and lint commands but not git commands, so hooks can't be skipped silently; blocks edits to generated agent files and `cd`), and runs `install-hooks.sh` at session start |
 | `.agents/hooks.json` | Antigravity CLI SessionStart hook; runs `install-hooks.sh` |
 | `.github/hooks/install-hooks.json` | Copilot cloud agent and CLI sessionStart hook; runs `install-hooks.sh` |
-| `scripts/sync-agent-files.sh` | Regenerates the Antigravity, Codex and Copilot agents |
+| `scripts/sync-agent-files.sh` | Regenerates the Antigravity, Codex and Copilot agents and the Claude Code skill copies |
 | `.githooks/pre-commit` | Runs the sync script on every commit; blocks commits that edit a generated file by hand |
 | `.githooks/pre-push` | Blocks pushing unsquashed `fixup!`/`squash!`/`amend!` commits |
 | `.githooks/commit-msg` | Blocks commits whose subject is not a Conventional Commit |
@@ -39,6 +40,7 @@ A project-agnostic four-agent AI development workflow for Claude Code, Antigravi
 ## Customization
 
 - **Workflow** → edit `AGENTS.md` only. Run `scripts/sync-agent-files.sh` (or just commit) to update the agent copies.
+- **Skills** → add or edit `.agents/skills/<name>/SKILL.md`, then commit; only `SKILL.md` is copied to `.claude/skills/`.
 - **Agent behavior** → edit the file in `.claude/agents/`, then commit. The Antigravity, Codex and Copilot versions keep `name` and `description`; Antigravity and Copilot also keep `tools` (mapped to each tool's names), while Codex limits access with `codex-sandbox`. Antigravity has no file-search or web-fetch tool, so Glob, Grep and WebFetch are dropped from its agents (search goes through `run_command`). `disallowedTools:` removes tools (the reviewer can't edit files); the Antigravity and Copilot versions get an explicit list without them, and the Copilot list keeps the GitHub MCP tools (`github/*`) but no other MCP servers. Copilot groups tools, so disallowing Write or Edit removes all editing and disallowing Grep or Glob removes all search.
 - **Models** → set per tool in each file in `.claude/agents/`:
   - `model:` — Claude Code alias (`opus`, `sonnet`, `haiku`), resolves to the latest release. To pin a version, set `ANTHROPIC_DEFAULT_OPUS_MODEL`, `ANTHROPIC_DEFAULT_SONNET_MODEL` or `ANTHROPIC_DEFAULT_HAIKU_MODEL`.

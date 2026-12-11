@@ -11,3 +11,4 @@ Read before starting any task. One line per lesson: `- <rule> — <why>`. Keep u
 - Give each awk program its own variable names when sharing code between programs — a name reused as both scalar and array makes awk exit 2.
 - Validate permission-like config strictly and fail closed — a malformed deny list (YAML list, quotes, case) silently kept write tools.
 - Keep git commands out of permissions.allow — `Bash(git commit *)` also matches `--no-verify`, which skips the hooks.
+- A copied folder (skills) has two sources of truth for what to copy: in --staged mode list files from the index, never the working tree.

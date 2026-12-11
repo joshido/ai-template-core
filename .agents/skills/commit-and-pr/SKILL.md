@@ -7,7 +7,7 @@ description: Commit a finished task with a Conventional Commits message, then pu
 
 ## Commit each task
 
-1. Check that the tests pass and the review has no open findings. Never commit otherwise.
+1. Check that the tests pass and the review the task's track requires has no open findings (Full: the task review; Light: no per-task review). Never commit otherwise.
 2. Stage only the files that belong to this task. Generated agent and skill files are staged by the pre-commit hook.
 3. Write the message as `<type>(<scope>): <description>`:
    - Types: `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `style`, `ci`.
@@ -21,6 +21,6 @@ description: Commit a finished task with a Conventional Commits message, then pu
 
 Open one PR per shippable feature, not per task.
 
-1. Push the feature branch (`feat/<name>` or `fix/<name>`). Never push to `main`.
+1. Check that the branch review is clean (skipped only for a single Full task). Push the feature branch (`feat/<name>` or `fix/<name>`). Never push to `main`.
 2. Open a PR to `main` with the GitHub plugin, or `gh` if the plugin isn't available. Fill in the repository's PR template if it has one.
 3. Subscribe to the PR's activity if your tool supports it. Don't schedule check-ins, reminders or recurring routines to monitor it.

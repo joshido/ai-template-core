@@ -19,10 +19,12 @@ Present the plan in this structure, then wait for the user to approve it or ask 
 
 **Tasks:**
 
-| # | Task | Agent(s) |
-|---|------|----------|
-| 1 | ... | Tester → Developer → Reviewer |
-| 2 | ... | Tester → Developer → Reviewer |
+| # | Task | Track |
+|---|------|-------|
+| 1 | ... | Full |
+| 2 | ... | Light |
+
+`Full` = Tester → Developer → Reviewer; `Light` = direct edit, no Tester or per-task review (see AGENTS.md). A task that touches any Full item is Full; when unsure, choose Full.
 
 **Files to create:**
 - `<path>` — purpose

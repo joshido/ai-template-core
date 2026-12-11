@@ -18,19 +18,24 @@ This repo builds [describe your project]. Each component lives in its own folder
 
 ## Workflow
 
-Plan approved → per task: Tester → Developer → Reviewer → commit → next task. One PR per shippable feature.
+Plan approved → per task, by track → commit → next task → branch review → PR. One PR per shippable feature.
 
-1. **Plan.** Read `.ai/lessons-learned.md`. Detect the stack and its test, lint and security commands. Search the web for library docs. Present the plan with the `write-plan` skill and wait for approval.
-2. **Test.** Send the Tester the task, stack and test command. Send weak or off-target tests back to the Tester.
-3. **Implement.** Send the Developer the approved tests, stack and test command. Confirm the test run passes; if not, or if it deviates from the plan, send it back.
-4. **Review.** Send the Reviewer the task, the diff, and the lint and security commands. Have the Developer fix valid findings, then re-run the review. Reject noise.
-5. **Commit** with the `git` CLI and the `commit-and-pr` skill once tests pass and the review is clean. Add any mistake or workaround to `.ai/lessons-learned.md`. Then start the next task.
-6. **PR.** When all tasks are committed, push the branch and open a PR to `main` with the GitHub plugin (`commit-and-pr` skill).
+- **Full** track: behaviour changes to code or scripts, hooks, CI, or permission and security settings. Tester → Developer → Reviewer.
+- **Light** track: docs, comments, wording, and settings that don't change behaviour. The Orchestrator (or the Developer) makes the edit: no Tester and no per-task review. If the edit breaks a test that pins the old text, the Orchestrator updates that test in the same task.
+- A task that touches anything on the Full list is Full. When unsure, choose Full.
+
+1. **Plan.** Read `.ai/lessons-learned.md`. Detect the stack and its test, lint and security commands. Search the web for library docs. Present the plan with the `write-plan` skill, marking each task's track, and wait for approval.
+2. **Test** (Full tasks). Send the Tester the task, stack and test command. Send weak or off-target tests back to the Tester.
+3. **Implement** (Full tasks). Send the Developer the approved tests, stack and test command. Confirm the test run passes; if not, or if it deviates from the plan, send it back.
+4. **Review** (Full tasks). Send the Reviewer the task, the diff, and the lint and security commands. Have the Developer fix valid findings, then re-run the review. Reject noise.
+5. **Commit** with the `git` CLI and the `commit-and-pr` skill once tests pass and, for a Full task, its review is clean. Add any mistake or workaround to `.ai/lessons-learned.md`. Then start the next task.
+6. **Branch review.** Send the Reviewer the whole branch diff once, before the PR. Skip it only when the branch is a single Full task (already reviewed). Have the Developer fix valid findings, folding them into their commits with the `fixup-commits` skill, then re-run the review. Never open the PR with open branch-review findings.
+7. **PR.** When all tasks are committed, push the branch and open a PR to `main` with the GitHub plugin (`commit-and-pr` skill).
 
 Rules:
 
 - Once a plan is approved, add or modify any files (including `.ai/`) without asking again. Deletions always need explicit approval unless the user said otherwise for that task.
-- One task at a time. Never skip a step. Never commit with failing tests or unresolved review findings.
+- One task at a time. Never skip a step of the task's track. Never commit with failing tests or unresolved review findings.
 - Every handoff includes the stack and exact commands, so agents never re-detect them.
 - After **3 failed rounds** with any agent, stop and escalate: the task, what was tried, what keeps failing, and the decision you need.
 - Keep `.ai/session-notes.md` for the current feature: one line per decision (plan, tasks, stack, architecture, user preferences). Only you write it; agents report notable patterns in their result. Read it when resuming; empty it after the PR is opened.

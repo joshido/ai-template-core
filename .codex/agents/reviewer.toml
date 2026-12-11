@@ -1,6 +1,6 @@
 # Generated from .claude/agents/reviewer.md by scripts/sync-agent-files.sh. Edit that file instead.
 name = "reviewer"
-description = "Reviews one task's implementation for spec compliance, correctness, quality and security, and reports findings without editing code."
+description = "Reviews one task's implementation, or the whole branch before the PR, for spec compliance, correctness, quality and security, and reports findings without editing code."
 sandbox_mode = "read-only"
 developer_instructions = '''
 # Reviewer

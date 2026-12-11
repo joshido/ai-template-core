@@ -30,14 +30,20 @@ A project-agnostic four-agent AI development workflow for Claude Code, Antigravi
 | `.github/workflows/commits.yml` | CI check that a PR has no unsquashed fixup commits and every commit subject is a Conventional Commit |
 | `.github/ISSUE_TEMPLATE/` | Bug and Feature issue forms; they set the issue type when your account or organization has Bug and Feature types |
 | `.github/pull_request_template.md` | PR description template with a merge checklist |
+| `test/` | Bats tests for this template's own scripts and files |
+| `.github/workflows/checks.yml` | CI: shellcheck, the bats tests and zizmor |
+| `.github/dependabot.yml` | Weekly updates for the pinned GitHub Actions |
+| `.gitignore` | Ignores secrets (`.env`), personal tool settings and local state |
 
 ## How to Use
 
 1. Copy all files into the root of your new repository.
 2. Enable the git hooks once per clone: `scripts/install-hooks.sh`. Claude Code, Antigravity CLI, and Copilot's cloud agent and CLI run it at session start (Copilot's hook is bash-only, so on Windows run the script yourself). It never overwrites an existing `core.hooksPath` or custom hooks; if you have them, it tells you to call `.githooks/pre-commit`, `.githooks/pre-push` and `.githooks/commit-msg` from your own hooks.
 3. Replace the `<!-- CUSTOMIZE -->` section in `AGENTS.md` with a description of your project, then commit.
-4. Add your permissions and preferences to `.claude/settings.json`. Claude Code installs the listed plugins after you trust the folder.
-5. Delete this README or replace it with your project README.
+4. The `test/` folder and `checks.yml` test this template itself (its README, plugin list and settings). Replace them with your own tests and CI, or delete both, before you edit those files or delete this README. Otherwise CI fails.
+5. Empty `.ai/lessons-learned.md` below its header: the entries there are this template's own lessons.
+6. Add your permissions and preferences to `.claude/settings.json`. Claude Code installs the listed plugins after you trust the folder.
+7. Delete this README or replace it with your project README.
 
 ## Customization
 
@@ -47,23 +53,23 @@ A project-agnostic four-agent AI development workflow for Claude Code, Antigravi
 - **Models** → set per tool in each file in `.claude/agents/`:
   - `model:` — Claude Code alias (`opus`, `sonnet`, `haiku`), resolves to the latest release. To pin a version, set `ANTHROPIC_DEFAULT_OPUS_MODEL`, `ANTHROPIC_DEFAULT_SONNET_MODEL` or `ANTHROPIC_DEFAULT_HAIKU_MODEL`.
   - `antigravity-model:` — `inherit`, `flash` or `pro`; copied to the Antigravity agent's `model`. Other values make Antigravity skip the agent, so the sync script rejects them.
-  - `copilot-model:` — a Copilot model name such as `Claude Sonnet 5 (copilot)`; copied to the Copilot agent's `model`. Copilot has no aliases, so update these when models change, and check that the model is available where you use it: [supported models](https://docs.github.com/en/copilot/reference/ai-models/supported-models).
+  - `copilot-model:` — a Copilot model name such as `Claude Sonnet 5.5 (copilot)`; copied to the Copilot agent's `model`. Copilot has no aliases, so update these when models change, and check that the model is available where you use it: [supported models](https://docs.github.com/en/copilot/reference/ai-models/supported-models).
   - `codex-model:` — a Codex model name; copied to the Codex agent's `model`.
   - `codex-sandbox:` — `read-only`, `workspace-write` or `danger-full-access`; copied to the Codex agent's `sandbox_mode`. The sync script rejects other values.
   - Remove a line to use that tool's default model.
 
 ## Upgrading from an older copy
 
-Delete `GEMINI.md` and the `.gemini/` folder, replace `CLAUDE.md` with the import-only version (it only imports `@AGENTS.md`), and rename `gemini-model:` to `antigravity-model:` in `.claude/agents/`.
+Delete `GEMINI.md` and the `.gemini/` folder, replace `CLAUDE.md` with the import-only version (it only imports `@AGENTS.md`), and rename `gemini-model:` to `antigravity-model:` in `.claude/agents/`. Delete the old plan template in `.ai/` (now the `write-plan` skill) and the old `.github/ISSUE_TEMPLATE/bug_report.md` and `feature_request.md` (now the `bug.yml` and `feature.yml` forms). Then run `scripts/sync-agent-files.sh` to create `.codex/agents/` and `.claude/skills/`.
 
 ## AI Tool Support
 
 | Tool | Reads |
 |------|-------|
-| Claude Code | `CLAUDE.md` + `.claude/agents/` |
-| Antigravity CLI | `AGENTS.md` + `.agents/agents/` + `.agents/hooks.json` |
-| GitHub Copilot | `AGENTS.md` + `.github/agents/` + `.github/hooks/` |
-| OpenAI Codex | `AGENTS.md` + `.codex/agents/` |
+| Claude Code | `CLAUDE.md` + `.claude/agents/` + `.claude/skills/` + `.claude/settings.json` |
+| Antigravity CLI | `AGENTS.md` + `.agents/agents/` + `.agents/skills/` + `.agents/hooks.json` |
+| GitHub Copilot | `AGENTS.md` + `.github/agents/` + `.agents/skills/` + `.github/hooks/` |
+| OpenAI Codex | `AGENTS.md` + `.codex/agents/` + `.agents/skills/` |
 
 ## Workflow Overview
 

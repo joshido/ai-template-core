@@ -4,7 +4,7 @@ description: Reviews one task's implementation for spec compliance, correctness,
 model: sonnet
 disallowedTools: Write, Edit, NotebookEdit
 antigravity-model: pro
-copilot-model: Claude Sonnet 5 (copilot)
+copilot-model: Claude Sonnet 5.5 (copilot)
 codex-sandbox: read-only
 ---
 

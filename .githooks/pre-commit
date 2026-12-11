@@ -1,4 +1,4 @@
 #!/bin/sh
-# Regenerate and stage CLAUDE.md, GEMINI.md and the Gemini/Copilot agents
+# Regenerate and stage GEMINI.md and the Gemini/Copilot agents
 # from the staged AGENTS.md and .claude/agents/.
 exec "$(git rev-parse --show-toplevel)/scripts/sync-agent-files.sh" --staged

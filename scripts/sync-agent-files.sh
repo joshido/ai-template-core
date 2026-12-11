@@ -1,6 +1,6 @@
 #!/bin/sh
 # Generate tool-specific copies of the shared agent context:
-#   AGENTS.md           -> CLAUDE.md, GEMINI.md
+#   AGENTS.md           -> GEMINI.md
 #   .claude/agents/*.md -> .gemini/agents/*.md, .github/agents/*.agent.md
 # Usage: sync-agent-files.sh [--check | --staged]
 #   --check   exit 1 if a generated file is missing, stale or out of date (for CI)
@@ -86,13 +86,11 @@ convert_agent() { # $1 = gemini | copilot, $2 = source path
 }
 
 # Build every generated file in $out.
-for f in CLAUDE.md GEMINI.md; do
-  {
-    echo "<!-- Generated from AGENTS.md by $script. Edit AGENTS.md instead. -->"
-    echo
-    src AGENTS.md
-  } > "$out/$f"
-done
+{
+  echo "<!-- Generated from AGENTS.md by $script. Edit AGENTS.md instead. -->"
+  echo
+  src AGENTS.md
+} > "$out/GEMINI.md"
 
 mkdir -p "$out/.gemini/agents" "$out/.github/agents"
 for a in $(agent_sources); do

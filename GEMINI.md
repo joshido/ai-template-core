@@ -15,7 +15,8 @@ This repo builds [describe your project]. Each component lives in its own folder
 - Never assume — if uncertain, ask.
 - If the user states something exists, treat it as fact and use the web to verify if needed.
 - Shell: never use `cd`; use absolute paths.
-- Never edit generated files: `CLAUDE.md`, `GEMINI.md`, `.gemini/agents/`, `.github/agents/`. Make the change in `AGENTS.md` or `.claude/agents/` instead, even when asked to edit a copy.
+- Never edit generated files: `GEMINI.md`, `.gemini/agents/`, `.github/agents/`. Make the change in `AGENTS.md` or `.claude/agents/` instead, even when asked to edit a copy.
+- `CLAUDE.md` only imports `AGENTS.md`, so put instructions in `AGENTS.md`.
 
 ## Workflow
 

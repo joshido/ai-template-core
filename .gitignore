@@ -33,3 +33,4 @@ venv/
 CLAUDE.local.md
 .codex/*
 !.codex/agents/
+!.codex/config.toml

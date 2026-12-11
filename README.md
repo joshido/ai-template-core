@@ -12,6 +12,8 @@ A project-agnostic four-agent AI development workflow for Claude Code, Antigravi
 | `CLAUDE.md` | Import-only file (`@AGENTS.md`) so Claude Code reads `AGENTS.md` |
 | `.claude/agents/` | Subagents: tester, developer, reviewer, tool-caller |
 | `.agents/agents/`, `.codex/agents/`, `.github/agents/` | Generated Antigravity CLI, Codex and Copilot versions of the subagents — never edit by hand |
+| `.codex/config.toml` | Hand-written Codex project settings (`workspace-write` sandbox, `on-request` approvals); Codex loads it only for trusted projects, so personal defaults such as the model go in `~/.codex/config.toml` |
+| `code_review.md` | Review guidelines shared by the Reviewer agent and Codex `/review` |
 | `.claude/rules/` | Scoped rules for Claude Code, each limited to the files in its `paths:`; `bats-tests.md` holds the bats conventions |
 | `.agents/rules/` | Generated Antigravity CLI versions of the rules — never edit by hand |
 | `.agents/skills/` | Shared skills: `feature-workflow` (the Orchestrator's plan-to-PR workflow), `write-plan`, `commit-and-pr`, `fixup-commits` |
@@ -62,6 +64,7 @@ A project-agnostic four-agent AI development workflow for Claude Code, Antigravi
   - `copilot-model:` — a Copilot model name such as `Claude Sonnet 5.5 (copilot)`; copied to the Copilot agent's `model`. Copilot has no aliases, so update these when models change, and check that the model is available where you use it: [supported models](https://docs.github.com/en/copilot/reference/ai-models/supported-models).
   - `codex-model:` — a Codex model name; copied to the Codex agent's `model`.
   - `codex-sandbox:` — `read-only`, `workspace-write` or `danger-full-access`; copied to the Codex agent's `sandbox_mode`. The sync script rejects other values.
+  - `codex-reasoning-effort:` — `low`, `medium`, `high`, `xhigh`, `max` or `ultra`; copied to the Codex agent's `model_reasoning_effort`. The sync script rejects other values. Remove the line to inherit the Codex default.
   - Remove a line to use that tool's default model.
 
 ## Upgrading from an older copy

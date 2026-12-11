@@ -692,6 +692,95 @@ EXPECTED
   done
 }
 
+MSG_EFFORT='codex-reasoning-effort must be low, medium, high, xhigh, max or ultra'
+
+@test "given codex-reasoning-effort with model and sandbox, when converting to Codex, then model_reasoning_effort sits with them before developer_instructions and the TOML parses" {
+  printf -- '---\nname: eff\ndescription: E.\ncodex-model: gpt-test\ncodex-sandbox: read-only\ncodex-reasoning-effort: high\n---\n\nBody.\n' > "$REPO/.claude/agents/eff.md"
+  sync_run
+  [ "$status" -eq 0 ]
+  cat > "$BATS_TEST_TMPDIR/expected.toml" <<'EXPECTED'
+# Generated from .claude/agents/eff.md by scripts/sync-agent-files.sh. Edit that file instead.
+name = "eff"
+description = "E."
+model = "gpt-test"
+sandbox_mode = "read-only"
+model_reasoning_effort = "high"
+developer_instructions = '''
+Body.
+'''
+EXPECTED
+  diff "$BATS_TEST_TMPDIR/expected.toml" "$REPO/.codex/agents/eff.toml"
+  python3 -I -c 'import sys, tomllib; d = tomllib.load(open(sys.argv[1], "rb")); assert d["model_reasoning_effort"] == "high"' "$REPO/.codex/agents/eff.toml"
+}
+
+@test "given each valid codex-reasoning-effort value, when converting, then it is copied as model_reasoning_effort" {
+  for v in low medium high xhigh max ultra; do
+    printf -- '---\nname: e-%s\ndescription: E.\ncodex-reasoning-effort: %s\n---\n\nBody.\n' "$v" "$v" > "$REPO/.claude/agents/e-$v.md"
+  done
+  sync_run
+  [ "$status" -eq 0 ]
+  for v in low medium high xhigh max ultra; do
+    grep -qx "model_reasoning_effort = \"$v\"" "$REPO/.codex/agents/e-$v.toml"
+  done
+}
+
+@test "given a quoted codex-reasoning-effort, when converting, then the quotes are tolerated" {
+  printf -- '---\nname: qe\ndescription: E.\ncodex-reasoning-effort: "medium"\n---\n\nBody.\n' > "$REPO/.claude/agents/qe.md"
+  sync_run
+  [ "$status" -eq 0 ]
+  grep -qx 'model_reasoning_effort = "medium"' "$REPO/.codex/agents/qe.toml"
+}
+
+@test "given no codex-reasoning-effort, when converting, then no model_reasoning_effort line is written" {
+  sync_run
+  [ "$status" -eq 0 ]
+  [ -f "$REPO/.codex/agents/alpha.toml" ]
+  run ! grep -q 'model_reasoning_effort' "$REPO/.codex/agents/alpha.toml"
+}
+
+@test "given codex-reasoning-effort, when converting to Antigravity and Copilot, then it is not copied" {
+  printf -- '---\nname: eff\ndescription: E.\ncodex-reasoning-effort: high\n---\n\nBody.\n' > "$REPO/.claude/agents/eff.md"
+  sync_run
+  [ "$status" -eq 0 ]
+  grep -q 'model_reasoning_effort' "$REPO/.codex/agents/eff.toml"
+  [ -f "$REPO/.agents/agents/eff.md" ]
+  [ -f "$REPO/.github/agents/eff.agent.md" ]
+  run ! grep -rqi 'reasoning' "$REPO/.agents/agents/eff.md" "$REPO/.github/agents/eff.agent.md"
+}
+
+@test "given an invalid codex-reasoning-effort, when syncing, then it fails naming the source and writes nothing" {
+  printf -- '---\nname: bad\ndescription: Bad.\ncodex-reasoning-effort: extreme\n---\n\nBody.\n' > "$REPO/.claude/agents/bad.md"
+  sync_run
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/agents/bad.md: $MSG_EFFORT"* ]]
+  [ ! -e "$REPO/.codex" ]
+  [ ! -e "$REPO/.agents" ]
+  [ ! -e "$REPO/.github" ]
+}
+
+@test "given an invalid codex-reasoning-effort, when running --check, then it fails with the same message" {
+  printf -- '---\nname: bad\ndescription: Bad.\ncodex-reasoning-effort: High\n---\n\nBody.\n' > "$REPO/.claude/agents/bad.md"
+  sync_run --check
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/agents/bad.md: $MSG_EFFORT"* ]]
+  [ ! -e "$REPO/.codex" ]
+}
+
+@test "given a hand-written .codex/config.toml, when syncing and checking, then it is left byte-identical and never mentioned" {
+  sync_run
+  [ "$status" -eq 0 ]
+  printf '# Loads only for trusted projects.\nsandbox_mode = "workspace-write"\napproval_policy = "on-request"\n' > "$REPO/.codex/config.toml"
+  cp "$REPO/.codex/config.toml" "$BATS_TEST_TMPDIR/config.before"
+  sync_run
+  [ "$status" -eq 0 ]
+  [[ "$output$stderr" != *"config.toml"* ]]
+  cmp "$BATS_TEST_TMPDIR/config.before" "$REPO/.codex/config.toml"
+  sync_run --check
+  [ "$status" -eq 0 ]
+  [[ "$output$stderr" != *"config.toml"* ]]
+  cmp "$BATS_TEST_TMPDIR/config.before" "$REPO/.codex/config.toml"
+}
+
 @test "given a body containing triple single quotes, when syncing, then it fails and writes nothing" {
   printf -- "---\nname: tq\ndescription: Tq.\n---\n\nBody with ''' inside.\n" > "$REPO/.claude/agents/tq.md"
   sync_run

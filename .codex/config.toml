@@ -1,0 +1,4 @@
+# Codex project settings. Codex loads this file only for trusted projects.
+# Personal defaults (model, approvals) go in ~/.codex/config.toml.
+sandbox_mode = "workspace-write"
+approval_policy = "on-request"

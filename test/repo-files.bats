@@ -775,3 +775,97 @@ assert "\"$CLAUDE_PROJECT_DIR\"/scripts/install-hooks.sh" in start, start'
   [[ "$ag" == *".agents/rules/"* ]]
   [[ "$cc" == *".claude/rules/"* ]]
 }
+
+# --- Codex settings, code_review.md ------------------------------------------
+
+@test "given the real agents, when reading codex-reasoning-effort, then tester and developer are medium, reviewer high and tool-caller low" {
+  grep -qx 'codex-reasoning-effort: medium' "$REAL_ROOT/.claude/agents/tester.md"
+  grep -qx 'codex-reasoning-effort: medium' "$REAL_ROOT/.claude/agents/developer.md"
+  grep -qx 'codex-reasoning-effort: high' "$REAL_ROOT/.claude/agents/reviewer.md"
+  grep -qx 'codex-reasoning-effort: low' "$REAL_ROOT/.claude/agents/tool-caller.md"
+}
+
+@test "given the generated Codex agents, when parsing them, then each carries its model_reasoning_effort" {
+  for pair in tester:medium developer:medium reviewer:high tool-caller:low; do
+    n=${pair%%:*}; v=${pair##*:}
+    f="$REAL_ROOT/.codex/agents/$n.toml"
+    grep -qx "model_reasoning_effort = \"$v\"" "$f"
+    python3 -I -c 'import sys, tomllib; d = tomllib.load(open(sys.argv[1], "rb")); assert d["model_reasoning_effort"] == sys.argv[2]' "$f" "$v"
+  done
+}
+
+@test "given .codex/config.toml, when parsing it, then it sets workspace-write and on-request, not a model, and documents trust and ~/.codex/config.toml" {
+  f="$REAL_ROOT/.codex/config.toml"
+  [ -f "$f" ]
+  run ! grep -q 'Generated from' "$f"
+  python3 -I - "$f" <<'PY'
+import sys, tomllib
+d = tomllib.load(open(sys.argv[1], "rb"))
+assert d.get("sandbox_mode") == "workspace-write", d
+assert d.get("approval_policy") == "on-request", d
+assert "model" not in d, d
+PY
+  comments=$(grep '^[[:space:]]*#' "$f")
+  [[ "$comments" == *"trusted"* ]]
+  [[ "$comments" == *"~/.codex/config.toml"* ]]
+}
+
+@test "given the real repo, when running sync-agent-files.sh --check, then .codex/config.toml is not flagged" {
+  run --separate-stderr sh "$REAL_ROOT/scripts/sync-agent-files.sh" --check
+  [ "$status" -eq 0 ]
+  [[ "$stderr" != *"config.toml"* ]]
+}
+
+@test "given code_review.md, when reading it, then it covers Done when, correctness, tests, security, skipping style and the finding format" {
+  f="$REAL_ROOT/code_review.md"
+  [ -f "$f" ]
+  grep -qi 'done when' "$f"
+  grep -qi 'edge case' "$f"
+  grep -qi 'correctness' "$f"
+  grep -qi 'right reason' "$f"
+  grep -qi 'security' "$f"
+  grep -qi 'style' "$f"
+  grep -q 'file:line' "$f"
+  grep -qi 'severity' "$f"
+  grep -qi 'failure scenario' "$f"
+}
+
+@test "given AGENTS.md, when reading it, then one line references code_review.md for review" {
+  line=$(grep -m1 'code_review\.md' "$REAL_ROOT/AGENTS.md")
+  [ -n "$line" ]
+  [[ "$line" == *"review"* ]]
+  [ "$(grep -c 'code_review\.md' "$REAL_ROOT/AGENTS.md")" -eq 1 ]
+}
+
+@test "given the reviewer, when reading its source and generated copies, then the body tells it to follow code_review.md" {
+  for f in .claude/agents/reviewer.md .agents/agents/reviewer.md .github/agents/reviewer.agent.md .codex/agents/reviewer.toml; do
+    [ -f "$REAL_ROOT/$f" ]
+    grep -q 'code_review\.md' "$REAL_ROOT/$f"
+  done
+  body=$(awk '/^---[ \t]*$/ { fm++; next } fm >= 2' "$REAL_ROOT/.claude/agents/reviewer.md")
+  [[ "$body" == *"code_review.md"* ]]
+}
+
+@test "given README.md, when reading Customization, then Models documents codex-reasoning-effort and all its allowed values" {
+  sec=$(awk '/^## /{in_s = ($0 == "## Customization")} in_s' "$REAL_ROOT/README.md")
+  line=$(printf '%s\n' "$sec" | grep -m1 '^  - `codex-reasoning-effort:`')
+  [ -n "$line" ]
+  for v in low medium high xhigh max ultra; do
+    [[ "$line" == *"\`$v\`"* ]]
+  done
+  [[ "$line" == *"model_reasoning_effort"* ]]
+}
+
+@test "given README.md, when reading What's Included, then it has rows for .codex/config.toml and code_review.md" {
+  row=$(grep -m1 '^| `.codex/config.toml`' "$REAL_ROOT/README.md")
+  [ -n "$row" ]
+  [[ "$row" == *"trusted"* ]]
+  grep -q '^| `code_review.md`' "$REAL_ROOT/README.md"
+}
+
+@test "given .gitignore, when checking .codex/config.toml, then it is not ignored so the template ships it" {
+  run git -C "$REAL_ROOT" check-ignore -q .codex/config.toml
+  [ "$status" -eq 1 ]
+  run git -C "$REAL_ROOT" check-ignore -q .codex/session.json
+  [ "$status" -eq 0 ]
+}

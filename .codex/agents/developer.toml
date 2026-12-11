@@ -1,6 +1,7 @@
 # Generated from .claude/agents/developer.md by scripts/sync-agent-files.sh. Edit that file instead.
 name = "developer"
 description = "Writes failing tests first, then implements one task until they pass, or makes a Light task's edit. Use for a Full task (with the Tester's approved tests if given), a Light task, or to fix Reviewer findings."
+model_reasoning_effort = "medium"
 developer_instructions = '''
 # Developer
 

@@ -173,8 +173,8 @@ convert_agent() { # $1 = antigravity | copilot, $2 = source path
 }
 
 # Convert a Claude Code subagent (stdin) to a Codex custom agent (TOML).
-# Keeps name, description and the body; codex-model: and codex-sandbox: become
-# model and sandbox_mode. Claude's own model: is dropped.
+# Keeps name, description and the body; codex-model:, codex-sandbox: and
+# codex-reasoning-effort: become model, sandbox_mode and model_reasoning_effort. Claude's own model: is dropped.
 convert_codex() { # $1 = source path
   awk -v source="$1" -v script="$script" -v drop="$claude_only_plugins" "$plugin_filter"'
     function trim(s) { gsub(/^[ \t"]+|[ \t"]+$/, "", s); return s }
@@ -187,6 +187,7 @@ convert_codex() { # $1 = source path
         print "description = \"" esc(desc) "\""
         if (model != "") print "model = \"" esc(model) "\""
         if (sandbox != "") print "sandbox_mode = \"" esc(sandbox) "\""
+        if (effort != "") print "model_reasoning_effort = \"" esc(effort) "\""
         print "developer_instructions = \047\047\047"
       }
       next
@@ -196,6 +197,7 @@ convert_codex() { # $1 = source path
       else if ($0 ~ /^description:/) desc = value($0)
       else if ($0 ~ /^codex-model:/) model = value($0)
       else if ($0 ~ /^codex-sandbox:/) sandbox = value($0)
+      else if ($0 ~ /^codex-reasoning-effort:/) effort = value($0)
       next
     }
     fm == 2 && !started && $0 ~ /^[ \t]*$/ { next }
@@ -317,6 +319,13 @@ for a in $(agent_sources); do
   case $sandbox in
     ""|read-only|workspace-write|danger-full-access) ;;
     *) echo "$a: codex-sandbox must be read-only, workspace-write or danger-full-access" >&2; invalid=1 ;;
+  esac
+  effort=$(src "$a" | awk '
+    /^---[ \t]*$/ { if (++fm == 2) exit; next }
+    fm == 1 && /^codex-reasoning-effort:/ { sub(/^codex-reasoning-effort:/, ""); gsub(/^[ \t"]+|[ \t"]+$/, ""); print; exit }')
+  case $effort in
+    ""|low|medium|high|xhigh|max|ultra) ;;
+    *) echo "$a: codex-reasoning-effort must be low, medium, high, xhigh, max or ultra" >&2; invalid=1 ;;
   esac
   if src "$a" | awk '/^---[ \t]*$/ && fm < 2 { fm++; next } fm == 2 && index($0, "\047\047\047") { found = 1 } END { exit !found }'; then
     echo "$a: body contains ''' which cannot be written to Codex TOML" >&2

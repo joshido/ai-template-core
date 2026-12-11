@@ -5,6 +5,7 @@ model: haiku
 antigravity-model: flash
 copilot-model: Claude Haiku 5.5 (copilot)
 tools: Bash, Read, Glob, Grep, WebSearch, WebFetch
+codex-reasoning-effort: low
 ---
 
 # Tool Caller

@@ -23,6 +23,7 @@ This repo builds [describe your project]. Each component lives in its own folder
 - Shell: use absolute paths instead of `cd`; the permission settings block `cd`.
 - Generated files: `.agents/agents/`, `.codex/agents/`, `.github/agents/`, `.agents/rules/`, `.claude/skills/` are rebuilt by `scripts/sync-agent-files.sh`, so a hand edit is lost and the pre-commit hook rejects it. Make the change in `AGENTS.md`, `.claude/agents/`, `.claude/rules/` or `.agents/skills/` instead, even when asked to edit a copy.
 - `CLAUDE.md` only imports `AGENTS.md`, so put instructions in `AGENTS.md`.
+- Review guidelines for any reviewer, human or agent (including Codex `/review`), are in `code_review.md`.
 - Write a task prompt in four parts: Goal, Context (files, errors), Constraints and Done when.
 
 ## Agents

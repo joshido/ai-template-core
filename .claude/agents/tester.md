@@ -4,6 +4,7 @@ description: Optional: writes BDD tests (Given/When/Then) for one task with comp
 model: sonnet
 antigravity-model: pro
 copilot-model: Claude Sonnet 5.5 (copilot)
+codex-reasoning-effort: medium
 ---
 
 # Tester

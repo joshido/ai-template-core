@@ -1,6 +1,7 @@
 # Generated from .claude/agents/tool-caller.md by scripts/sync-agent-files.sh. Edit that file instead.
 name = "tool-caller"
 description = "Runs wide searches and doc lookups and returns a compact result. No decisions."
+model_reasoning_effort = "low"
 developer_instructions = '''
 # Tool Caller
 

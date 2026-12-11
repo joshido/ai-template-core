@@ -4,6 +4,7 @@ description: Writes failing tests first, then implements one task until they pas
 model: sonnet
 antigravity-model: pro
 copilot-model: Claude Sonnet 5.5 (copilot)
+codex-reasoning-effort: medium
 ---
 
 # Developer

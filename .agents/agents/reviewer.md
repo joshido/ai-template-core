@@ -2,6 +2,12 @@
 name: reviewer
 description: Reviews one task's implementation for spec compliance, correctness, quality and security, and reports findings without editing code.
 model: pro
+tools:
+  - run_command
+  - read_file
+  - write_file
+  - edit_file
+  - search_web
 ---
 
 <!-- Generated from .claude/agents/reviewer.md by scripts/sync-agent-files.sh. Edit that file instead. -->

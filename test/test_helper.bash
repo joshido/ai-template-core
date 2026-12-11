@@ -37,7 +37,7 @@ make_repo() {
 name: alpha
 description: First fixture agent.
 model: sonnet
-gemini-model: pro
+antigravity-model: pro
 copilot-model: GPT Test (copilot)
 tools: Bash, Read, Write, Edit, Glob, Grep
 ---

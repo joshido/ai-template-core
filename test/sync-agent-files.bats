@@ -7,27 +7,42 @@ setup() {
   make_repo
 }
 
+# Change the description of a fixture agent source.
+edit_desc() { # $1 = agent name
+  sed 's/^description: .*/description: Changed description./' "$REPO/.claude/agents/$1.md" > "$BATS_TEST_TMPDIR/edit.new"
+  mv "$BATS_TEST_TMPDIR/edit.new" "$REPO/.claude/agents/$1.md"
+}
+
+FULL_TOOLS='tools:
+  - run_command
+  - read_file
+  - write_file
+  - edit_file
+  - search_web'
+
 # --- generation -------------------------------------------------------------
 
 @test "given sources only, when syncing, then all generated files are written and reported" {
   sync_run
   [ "$status" -eq 0 ]
   [ ! -e "$REPO/CLAUDE.md" ]
-  [ -f "$REPO/GEMINI.md" ]
-  [ -f "$REPO/.gemini/agents/alpha.md" ]
-  [ -f "$REPO/.gemini/agents/beta.md" ]
+  [ ! -e "$REPO/GEMINI.md" ]
+  [ ! -e "$REPO/.gemini" ]
+  [ -f "$REPO/.agents/agents/alpha.md" ]
+  [ -f "$REPO/.agents/agents/beta.md" ]
   [ -f "$REPO/.github/agents/alpha.agent.md" ]
   [ -f "$REPO/.github/agents/beta.agent.md" ]
-  [[ "$output" == *"Updated GEMINI.md"* ]]
+  [[ "$output" == *"Updated .agents/agents/alpha.md"* ]]
   [[ "$output" != *"CLAUDE.md"* ]]
+  [[ "$output" != *"GEMINI.md"* ]]
   [[ "$output" == *"Updated .github/agents/beta.agent.md"* ]]
 }
 
-@test "given AGENTS.md, when syncing, then GEMINI.md starts with the marker followed by the content" {
+@test "given AGENTS.md, when syncing, then no top-level context copy is generated" {
   sync_run
-  [ "$(sed -n 1p "$REPO/GEMINI.md")" = '<!-- Generated from AGENTS.md by scripts/sync-agent-files.sh. Edit AGENTS.md instead. -->' ]
-  [ -z "$(sed -n 2p "$REPO/GEMINI.md")" ]
-  [ "$(tail -n +3 "$REPO/GEMINI.md")" = "$(cat "$REPO/AGENTS.md")" ]
+  [ "$status" -eq 0 ]
+  [ ! -e "$REPO/GEMINI.md" ]
+  [ ! -e "$REPO/CLAUDE.md" ]
 }
 
 @test "given a second run, when nothing changed, then it prints nothing and exits 0" {
@@ -41,29 +56,28 @@ setup() {
 @test "given an out-of-date output that was not hand edited, when syncing, then it is rewritten" {
   sync_run
   g add -A && g commit -q -m "gen"
-  printf '# Project\n\nChanged.\n' > "$REPO/AGENTS.md"
+  edit_desc alpha
   sync_run
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Updated GEMINI.md"* ]]
-  grep -q 'Changed\.' "$REPO/GEMINI.md"
+  [[ "$output" == *"Updated .agents/agents/alpha.md"* ]]
+  [[ "$output" == *"Updated .github/agents/alpha.agent.md"* ]]
+  grep -q 'Changed description\.' "$REPO/.agents/agents/alpha.md"
 }
 
 # --- frontmatter conversion -------------------------------------------------
 
-@test "given an agent with all fields, when converting to Gemini, then name, description, gemini model and mapped tools remain" {
+@test "given an agent with all fields, when converting to Antigravity, then name, description, antigravity model and mapped tools remain" {
   sync_run
-  run cat "$REPO/.gemini/agents/alpha.md"
+  run cat "$REPO/.agents/agents/alpha.md"
   expected='---
 name: alpha
 description: First fixture agent.
 model: pro
 tools:
-  - run_shell_command
+  - run_command
   - read_file
   - write_file
-  - replace
-  - glob
-  - grep_search
+  - edit_file
 ---
 
 <!-- Generated from .claude/agents/alpha.md by scripts/sync-agent-files.sh. Edit that file instead. -->
@@ -94,18 +108,24 @@ Alpha body line.'
 
 @test "given the Claude model field, when converting, then it is dropped from both outputs" {
   sync_run
-  run ! grep -q 'sonnet' "$REPO/.gemini/agents/alpha.md"
+  run ! grep -q 'sonnet' "$REPO/.agents/agents/alpha.md"
   run ! grep -q 'sonnet' "$REPO/.github/agents/alpha.agent.md"
-  run ! grep -q '^model: haiku' "$REPO/.gemini/agents/beta.md"
+  run ! grep -q '^model: haiku' "$REPO/.agents/agents/beta.md"
   run ! grep -q '^model: haiku' "$REPO/.github/agents/beta.agent.md"
 }
 
-@test "given an agent without tools or tool-specific models, when converting, then no model or tools line is emitted" {
+@test "given an agent without tools or tool-specific models, when converting, then Antigravity gets no model line and the full explicit tool list" {
   sync_run
-  run cat "$REPO/.gemini/agents/beta.md"
+  run cat "$REPO/.agents/agents/beta.md"
   expected='---
 name: beta
 description: Second fixture agent without tools or tool-specific models.
+tools:
+  - run_command
+  - read_file
+  - write_file
+  - edit_file
+  - search_web
 ---
 
 <!-- Generated from .claude/agents/beta.md by scripts/sync-agent-files.sh. Edit that file instead. -->
@@ -118,7 +138,61 @@ Beta body line.'
   run ! grep -q '^model:' "$REPO/.github/agents/beta.agent.md"
 }
 
-@test "given WebSearch and WebFetch tools, when converting, then each target maps them and Copilot dedupes to one web" {
+@test "given an agent with a model but no tools line, when converting, then both the model and the full tool list are emitted" {
+  printf -- '---\nname: full\ndescription: Full.\nantigravity-model: inherit\n---\n\nBody.\n' > "$REPO/.claude/agents/full.md"
+  sync_run
+  [ "$status" -eq 0 ]
+  grep -qx 'model: inherit' "$REPO/.agents/agents/full.md"
+  [ "$(sed -n '/^tools:/,/^---$/p' "$REPO/.agents/agents/full.md" | sed '$d')" = "$FULL_TOOLS" ]
+}
+
+@test "given each valid antigravity-model value, when converting, then it is copied as is" {
+  for m in inherit flash pro; do
+    printf -- '---\nname: m-%s\ndescription: M.\nantigravity-model: %s\n---\n\nBody.\n' "$m" "$m" > "$REPO/.claude/agents/m-$m.md"
+  done
+  sync_run
+  [ "$status" -eq 0 ]
+  for m in inherit flash pro; do
+    grep -qx "model: $m" "$REPO/.agents/agents/m-$m.md"
+  done
+}
+
+@test "given a Gemini-style gemini-model line, when converting, then it is ignored" {
+  printf -- '---\nname: old\ndescription: Old.\ngemini-model: pro\n---\n\nBody.\n' > "$REPO/.claude/agents/old.md"
+  sync_run
+  [ "$status" -eq 0 ]
+  run ! grep -q 'model' "$REPO/.agents/agents/old.md"
+}
+
+@test "given an invalid antigravity-model, when syncing, then it fails naming the source and writes nothing" {
+  printf -- '---\nname: bad\ndescription: Bad.\nantigravity-model: turbo\n---\n\nBody.\n' > "$REPO/.claude/agents/bad.md"
+  sync_run
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/agents/bad.md: antigravity-model must be inherit, flash or pro"* ]]
+  [ -z "$output" ]
+  [ ! -e "$REPO/.agents" ]
+  [ ! -e "$REPO/.github" ]
+}
+
+@test "given an invalid antigravity-model, when running --check, then it fails with the same message" {
+  printf -- '---\nname: bad\ndescription: Bad.\nantigravity-model: gemini-3-pro\n---\n\nBody.\n' > "$REPO/.claude/agents/bad.md"
+  sync_run --check
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/agents/bad.md: antigravity-model must be inherit, flash or pro"* ]]
+  [ ! -e "$REPO/.agents" ]
+}
+
+@test "given an invalid antigravity-model on one agent and a stale output on another, when syncing, then nothing is rewritten" {
+  sync_run
+  g add -A && g commit -q -m gen
+  edit_desc alpha
+  printf -- '---\nname: bad\ndescription: Bad.\nantigravity-model: Pro\n---\n\nBody.\n' > "$REPO/.claude/agents/bad.md"
+  sync_run
+  [ "$status" -eq 1 ]
+  [ -z "$(g status --porcelain -- .agents .github)" ]
+}
+
+@test "given WebSearch and WebFetch tools, when converting, then Antigravity maps only search, warns for fetch, and Copilot dedupes to one web" {
   cat > "$REPO/.claude/agents/web.md" <<'AGENT'
 ---
 name: web
@@ -130,9 +204,37 @@ Body.
 AGENT
   sync_run
   [ "$status" -eq 0 ]
-  grep -qx '  - google_web_search' "$REPO/.gemini/agents/web.md"
-  grep -qx '  - web_fetch' "$REPO/.gemini/agents/web.md"
+  grep -qx '  - search_web' "$REPO/.agents/agents/web.md"
+  [[ "$stderr" == *".claude/agents/web.md: no antigravity equivalent for tool WebFetch, skipped"* ]]
+  run ! grep -q 'web_fetch\|WebFetch' "$REPO/.agents/agents/web.md"
   grep -qx 'tools: \["web"\]' "$REPO/.github/agents/web.agent.md"
+}
+
+@test "given Glob and Grep tools, when converting, then Antigravity warns and skips each while Copilot maps them" {
+  cat > "$REPO/.claude/agents/find.md" <<'AGENT'
+---
+name: find
+description: Finder.
+tools: Read, Glob, Grep
+---
+
+Body.
+AGENT
+  sync_run
+  [ "$status" -eq 0 ]
+  [[ "$stderr" == *".claude/agents/find.md: no antigravity equivalent for tool Glob, skipped"* ]]
+  [[ "$stderr" == *".claude/agents/find.md: no antigravity equivalent for tool Grep, skipped"* ]]
+  [[ "$stderr" != *"copilot equivalent"* ]]
+  run ! grep -q 'glob\|grep' "$REPO/.agents/agents/find.md"
+  grep -qx '  - read_file' "$REPO/.agents/agents/find.md"
+  grep -qx 'tools: \["read", "search"\]' "$REPO/.github/agents/find.agent.md"
+}
+
+@test "given Antigravity tool names, when mapping duplicates like Write and Edit, then each appears once in the list" {
+  printf -- '---\nname: dup\ndescription: Dup.\ntools: Read, Read, Bash, Bash\n---\n\nBody.\n' > "$REPO/.claude/agents/dup.md"
+  sync_run
+  [ "$(grep -c '^  - read_file' "$REPO/.agents/agents/dup.md")" -eq 1 ]
+  [ "$(grep -c '^  - run_command' "$REPO/.agents/agents/dup.md")" -eq 1 ]
 }
 
 @test "given an unknown tool, when converting, then a warning per target goes to stderr and the tool is skipped" {
@@ -147,28 +249,56 @@ Body.
 AGENT
   sync_run
   [ "$status" -eq 0 ]
-  [[ "$stderr" == *".claude/agents/odd.md: no gemini equivalent for tool Teleport, skipped"* ]]
+  [[ "$stderr" == *".claude/agents/odd.md: no antigravity equivalent for tool Teleport, skipped"* ]]
   [[ "$stderr" == *".claude/agents/odd.md: no copilot equivalent for tool Teleport, skipped"* ]]
   [[ "$output" != *"Teleport"* ]]
-  run ! grep -q Teleport "$REPO/.gemini/agents/odd.md"
-  grep -qx '  - read_file' "$REPO/.gemini/agents/odd.md"
+  run ! grep -q Teleport "$REPO/.agents/agents/odd.md"
+  grep -qx '  - read_file' "$REPO/.agents/agents/odd.md"
   grep -qx 'tools: \["read"\]' "$REPO/.github/agents/odd.agent.md"
 }
 
-@test "given a tool list where every tool is unknown, when converting, then an empty tools entry is still emitted" {
-  cat > "$REPO/.claude/agents/none.md" <<'AGENT'
----
-name: none
-description: None.
-tools: Teleport
----
+NONE_MSG='.claude/agents/none.md: none of its tools map to Antigravity; add a mappable tool (Bash, Read, Write, Edit, WebSearch)'
 
-Body.
-AGENT
+unmappable_agent() {
+  printf -- '---\nname: none\ndescription: None.\ntools: Teleport, Glob, Grep\n---\n\nBody.\n' > "$REPO/.claude/agents/none.md"
+}
+
+@test "given a tools line where no tool maps to Antigravity, when syncing, then it fails with the message and writes nothing" {
+  unmappable_agent
   sync_run
-  [ "$status" -eq 0 ]
-  grep -qx 'tools:' "$REPO/.gemini/agents/none.md"
-  grep -qx 'tools: \[\]' "$REPO/.github/agents/none.agent.md"
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"$NONE_MSG"* ]]
+  [ -z "$output" ]
+  [ ! -e "$REPO/.agents" ]
+  [ ! -e "$REPO/.github" ]
+}
+
+@test "given a tools line where no tool maps to Antigravity, when running --check, then it fails with the message" {
+  unmappable_agent
+  sync_run --check
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"$NONE_MSG"* ]]
+  [ ! -e "$REPO/.agents" ]
+}
+
+@test "given a tools line where no tool maps to Antigravity, when syncing with --staged, then it fails and stages nothing" {
+  unmappable_agent
+  g add .claude/agents/none.md
+  sync_run --staged
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"$NONE_MSG"* ]]
+  [ ! -e "$REPO/.agents" ]
+  [ -z "$(g diff --cached --name-only | grep -v '^.claude/')" ]
+}
+
+@test "given an unmappable agent and a stale output elsewhere, when syncing, then nothing is rewritten" {
+  sync_run
+  g add -A && g commit -q -m gen
+  edit_desc alpha
+  unmappable_agent
+  sync_run
+  [ "$status" -eq 1 ]
+  [ -z "$(g status --porcelain -- .agents .github)" ]
 }
 
 @test "given a body containing a horizontal rule, when converting, then the body is preserved verbatim" {
@@ -185,7 +315,7 @@ Before
 After
 AGENT
   sync_run
-  tail -n 5 "$REPO/.gemini/agents/rule.md" > "$BATS_TEST_TMPDIR/tail"
+  tail -n 5 "$REPO/.agents/agents/rule.md" > "$BATS_TEST_TMPDIR/tail"
   [ "$(cat "$BATS_TEST_TMPDIR/tail")" = "$(printf 'Before\n\n---\n\nAfter')" ]
 }
 
@@ -205,20 +335,22 @@ AGENT
 @test "given missing generated files, when running --check, then it exits 1 naming each as out of date and writes nothing" {
   sync_run --check
   [ "$status" -eq 1 ]
-  [[ "$stderr" == *"GEMINI.md is out of date. Run scripts/sync-agent-files.sh"* ]]
-  [[ "$stderr" == *".gemini/agents/alpha.md is out of date."* ]]
+  [[ "$stderr" == *".agents/agents/alpha.md is out of date. Run scripts/sync-agent-files.sh"* ]]
+  [[ "$stderr" == *".github/agents/beta.agent.md is out of date."* ]]
   [[ "$stderr" != *"CLAUDE.md"* ]]
-  [ ! -e "$REPO/GEMINI.md" ]
+  [[ "$stderr" != *"GEMINI.md"* ]]
+  [ ! -e "$REPO/.agents" ]
 }
 
 @test "given a stale generated file, when running --check, then it exits 1 with an out-of-date message" {
   sync_run
-  printf '# Project\n\nChanged.\n' > "$REPO/AGENTS.md"
+  edit_desc alpha
   sync_run --check
   [ "$status" -eq 1 ]
-  [[ "$stderr" == *"GEMINI.md is out of date."* ]]
-  [[ "$stderr" != *"CLAUDE.md"* ]]
-  [[ "$stderr" != *"alpha"* ]]
+  [[ "$stderr" == *".agents/agents/alpha.md is out of date."* ]]
+  [[ "$stderr" == *".github/agents/alpha.agent.md is out of date."* ]]
+  [[ "$stderr" != *"beta"* ]]
+  [[ "$stderr" != *"GEMINI.md"* ]]
 }
 
 @test "given a generated agent whose source was removed, when running --check, then it exits 1 saying it is stale and keeps the file" {
@@ -226,18 +358,18 @@ AGENT
   rm "$REPO/.claude/agents/beta.md"
   sync_run --check
   [ "$status" -eq 1 ]
-  [[ "$stderr" == *".gemini/agents/beta.md is stale (its source was removed). Run scripts/sync-agent-files.sh"* ]]
+  [[ "$stderr" == *".agents/agents/beta.md is stale (its source was removed). Run scripts/sync-agent-files.sh"* ]]
   [[ "$stderr" == *".github/agents/beta.agent.md is stale"* ]]
-  [ -e "$REPO/.gemini/agents/beta.md" ]
+  [ -e "$REPO/.agents/agents/beta.md" ]
 }
 
 @test "given a hand-edited generated file, when running --check, then it only reports out of date and does not refuse" {
   sync_run
   g add -A && g commit -q -m gen
-  echo "hand edit" >> "$REPO/GEMINI.md"
+  echo "hand edit" >> "$REPO/.agents/agents/alpha.md"
   sync_run --check
   [ "$status" -eq 1 ]
-  [[ "$stderr" == *"GEMINI.md is out of date."* ]]
+  [[ "$stderr" == *".agents/agents/alpha.md is out of date."* ]]
   [[ "$stderr" != *"edited by hand"* ]]
 }
 
@@ -246,24 +378,24 @@ AGENT
 @test "given an unstaged hand edit to a generated file, when syncing, then it refuses with exit 1, explains, and keeps the edit" {
   sync_run
   g add -A && g commit -q -m gen
-  echo "hand edit" >> "$REPO/GEMINI.md"
+  echo "hand edit" >> "$REPO/.agents/agents/alpha.md"
   sync_run
   [ "$status" -eq 1 ]
-  [[ "$stderr" == *"GEMINI.md is generated from AGENTS.md and was edited by hand."* ]]
-  [[ "$stderr" == *"Move the change to AGENTS.md, then undo it here: git checkout HEAD -- GEMINI.md"* ]]
-  grep -q "hand edit" "$REPO/GEMINI.md"
+  [[ "$stderr" == *".agents/agents/alpha.md is generated from .claude/agents/alpha.md and was edited by hand."* ]]
+  [[ "$stderr" == *"Move the change to .claude/agents/alpha.md, then undo it here: git checkout HEAD -- .agents/agents/alpha.md"* ]]
+  grep -q "hand edit" "$REPO/.agents/agents/alpha.md"
 }
 
 @test "given a refused hand edit, when another generated file is also stale, then nothing is rewritten" {
   sync_run
   g add -A && g commit -q -m gen
-  echo "hand edit" >> "$REPO/GEMINI.md"
-  sed 's/^description: .*/description: Changed description./' "$REPO/.claude/agents/beta.md" > "$BATS_TEST_TMPDIR/beta.new"
-  mv "$BATS_TEST_TMPDIR/beta.new" "$REPO/.claude/agents/beta.md"
+  echo "hand edit" >> "$REPO/.agents/agents/alpha.md"
+  edit_desc beta
   sync_run
   [ "$status" -eq 1 ]
   [ -z "$output" ]
-  run ! grep -q 'Changed' "$REPO/.gemini/agents/beta.md"
+  run ! grep -q 'Changed' "$REPO/.agents/agents/beta.md"
+  run ! grep -q 'Changed' "$REPO/.github/agents/beta.agent.md"
 }
 
 @test "given a hand-edited generated agent, when syncing, then the message names its .claude/agents source" {
@@ -278,22 +410,28 @@ AGENT
 @test "given a staged hand edit to a generated file, when syncing with --staged, then it refuses with exit 1" {
   sync_run
   g add -A && g commit -q -m gen
-  echo "hand edit" >> "$REPO/GEMINI.md"
-  g add GEMINI.md
+  echo "hand edit" >> "$REPO/.agents/agents/alpha.md"
+  g add .agents/agents/alpha.md
   sync_run --staged
   [ "$status" -eq 1 ]
-  [[ "$stderr" == *"GEMINI.md is generated from AGENTS.md and was edited by hand."* ]]
-  grep -q "hand edit" "$REPO/GEMINI.md"
+  [[ "$stderr" == *".agents/agents/alpha.md is generated from .claude/agents/alpha.md and was edited by hand."* ]]
+  grep -q "hand edit" "$REPO/.agents/agents/alpha.md"
 }
 
 @test "given a hand edit that already equals the new output, when syncing, then it is not treated as a hand edit" {
   sync_run
   g add -A && g commit -q -m gen
-  printf '# Project\n\nChanged.\n' > "$REPO/AGENTS.md"
-  { echo '<!-- Generated from AGENTS.md by scripts/sync-agent-files.sh. Edit AGENTS.md instead. -->'; echo; cat "$REPO/AGENTS.md"; } > "$REPO/GEMINI.md"
+  cp "$REPO/.agents/agents/alpha.md" "$BATS_TEST_TMPDIR/alpha.old"
+  edit_desc alpha
+  sync_run
+  cp "$REPO/.agents/agents/alpha.md" "$BATS_TEST_TMPDIR/alpha.new"
+  g checkout -q -- .agents .github
+  cp "$BATS_TEST_TMPDIR/alpha.new" "$REPO/.agents/agents/alpha.md"
+  # working tree now already equals the new output while HEAD has the old one
   sync_run
   [ "$status" -eq 0 ]
-  [[ "$output" != *"GEMINI.md"* ]]
+  [[ "$output" != *".agents/agents/alpha.md"* ]]
+  [[ "$output" == *"Updated .github/agents/alpha.agent.md"* ]]
 }
 
 # --- --staged ---------------------------------------------------------------
@@ -301,17 +439,20 @@ AGENT
 @test "given an unstaged source edit, when syncing with --staged, then the generated files come from the index and are staged" {
   sync_run
   g add -A && g commit -q -m gen
-  printf '# Project\n\nStaged change.\n' > "$REPO/AGENTS.md"
-  g add AGENTS.md
-  printf '# Project\n\nUnstaged change.\n' > "$REPO/AGENTS.md"
+  sed 's/^description: .*/description: Staged change./' "$REPO/.claude/agents/alpha.md" > "$BATS_TEST_TMPDIR/a.new"
+  mv "$BATS_TEST_TMPDIR/a.new" "$REPO/.claude/agents/alpha.md"
+  g add .claude/agents/alpha.md
+  sed 's/^description: .*/description: Unstaged change./' "$REPO/.claude/agents/alpha.md" > "$BATS_TEST_TMPDIR/a.new"
+  mv "$BATS_TEST_TMPDIR/a.new" "$REPO/.claude/agents/alpha.md"
   sync_run --staged
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Updated GEMINI.md"* ]]
-  grep -q 'Staged change' "$REPO/GEMINI.md"
-  run ! grep -q 'Unstaged change' "$REPO/GEMINI.md"
-  g show :GEMINI.md | grep -q 'Staged change'
+  [[ "$output" == *"Updated .agents/agents/alpha.md"* ]]
+  grep -q 'Staged change' "$REPO/.agents/agents/alpha.md"
+  run ! grep -q 'Unstaged change' "$REPO/.agents/agents/alpha.md"
+  g show :.agents/agents/alpha.md | grep -q 'Staged change'
+  g show :.github/agents/alpha.agent.md | grep -q 'Staged change'
   # the unstaged source edit is untouched
-  grep -q 'Unstaged change' "$REPO/AGENTS.md"
+  grep -q 'Unstaged change' "$REPO/.claude/agents/alpha.md"
 }
 
 @test "given a staged agent source change, when syncing with --staged, then both converted outputs are staged" {
@@ -322,7 +463,7 @@ AGENT
   g add .claude/agents/alpha.md
   sync_run --staged
   [ "$status" -eq 0 ]
-  g show :.gemini/agents/alpha.md | grep -q '^description: Changed description\.'
+  g show :.agents/agents/alpha.md | grep -q '^description: Changed description\.'
   g show :.github/agents/alpha.agent.md | grep -q '^description: Changed description\.'
   [ -z "$(g diff --name-only)" ]
 }
@@ -330,7 +471,7 @@ AGENT
 @test "given no generated files yet, when syncing with --staged, then the new files are written and added to the index" {
   sync_run --staged
   [ "$status" -eq 0 ]
-  g ls-files --error-unmatch GEMINI.md .gemini/agents/alpha.md .github/agents/beta.agent.md
+  g ls-files --error-unmatch .agents/agents/alpha.md .github/agents/beta.agent.md
 }
 
 @test "given a working tree file already current but not staged, when syncing with --staged, then it is staged without an Updated message" {
@@ -339,7 +480,7 @@ AGENT
   sync_run --staged
   [ "$status" -eq 0 ]
   [ -z "$output" ]
-  g ls-files --error-unmatch GEMINI.md
+  g ls-files --error-unmatch .agents/agents/alpha.md
 }
 
 @test "given an agent source that is untracked, when syncing with --staged, then it is ignored" {
@@ -354,7 +495,7 @@ Body.
 AGENT
   sync_run --staged
   [ "$status" -eq 0 ]
-  [ ! -e "$REPO/.gemini/agents/gamma.md" ]
+  [ ! -e "$REPO/.agents/agents/gamma.md" ]
 }
 
 # --- stale generated agents -------------------------------------------------
@@ -365,21 +506,21 @@ AGENT
   rm "$REPO/.claude/agents/beta.md"
   sync_run
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Removed .gemini/agents/beta.md"* ]]
+  [[ "$output" == *"Removed .agents/agents/beta.md"* ]]
   [[ "$output" == *"Removed .github/agents/beta.agent.md"* ]]
-  [ ! -e "$REPO/.gemini/agents/beta.md" ]
+  [ ! -e "$REPO/.agents/agents/beta.md" ]
   [ ! -e "$REPO/.github/agents/beta.agent.md" ]
-  [ -e "$REPO/.gemini/agents/alpha.md" ]
+  [ -e "$REPO/.agents/agents/alpha.md" ]
 }
 
 @test "given a hand-written agent without the marker, when syncing, then it is left alone" {
   sync_run
-  printf -- '---\nname: mine\ndescription: Hand written.\n---\n\nMine.\n' > "$REPO/.gemini/agents/mine.md"
+  printf -- '---\nname: mine\ndescription: Hand written.\n---\n\nMine.\n' > "$REPO/.agents/agents/mine.md"
   printf -- '---\nname: mine\n---\n\nMine.\n' > "$REPO/.github/agents/mine.agent.md"
   sync_run
   [ "$status" -eq 0 ]
   [ -z "$output" ]
-  [ -e "$REPO/.gemini/agents/mine.md" ]
+  [ -e "$REPO/.agents/agents/mine.md" ]
   [ -e "$REPO/.github/agents/mine.agent.md" ]
   sync_run --check
   [ "$status" -eq 0 ]
@@ -391,7 +532,7 @@ AGENT
   g rm -q .claude/agents/beta.md
   sync_run --staged
   [ "$status" -eq 0 ]
-  [ ! -e "$REPO/.gemini/agents/beta.md" ]
+  [ ! -e "$REPO/.agents/agents/beta.md" ]
   run g ls-files
   [[ "$output" != *beta* ]]
 }
@@ -400,21 +541,21 @@ AGENT
   sync_run
   g add -A && g commit -q -m gen
   rm "$REPO/.claude/agents/beta.md"
-  echo "hand edit" >> "$REPO/.gemini/agents/beta.md"
+  echo "hand edit" >> "$REPO/.agents/agents/beta.md"
   sync_run
   [ "$status" -eq 1 ]
-  [[ "$stderr" == *".gemini/agents/beta.md was generated from .claude/agents/beta.md, which was removed, and has hand edits."* ]]
-  [[ "$stderr" == *"Restore .claude/agents/beta.md, or discard the edits: git checkout HEAD -- .gemini/agents/beta.md"* ]]
-  [ -e "$REPO/.gemini/agents/beta.md" ]
+  [[ "$stderr" == *".agents/agents/beta.md was generated from .claude/agents/beta.md, which was removed, and has hand edits."* ]]
+  [[ "$stderr" == *"Restore .claude/agents/beta.md, or discard the edits: git checkout HEAD -- .agents/agents/beta.md"* ]]
+  [ -e "$REPO/.agents/agents/beta.md" ]
 }
 
-@test "given no .claude/agents directory content, when syncing, then only GEMINI.md is generated" {
+@test "given no .claude/agents directory content, when syncing, then nothing is generated" {
   g rm -q -r .claude/agents
   sync_run
   [ "$status" -eq 0 ]
-  [ -e "$REPO/GEMINI.md" ]
+  [ ! -e "$REPO/GEMINI.md" ]
   [ ! -e "$REPO/CLAUDE.md" ]
-  [ -z "$(ls -A "$REPO/.gemini/agents" 2>/dev/null)" ]
+  [ -z "$(ls -A "$REPO/.agents/agents" 2>/dev/null)" ]
 }
 
 # --- CLAUDE.md is hand-kept, never generated ---------------------------------

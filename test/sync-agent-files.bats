@@ -12,22 +12,22 @@ setup() {
 @test "given sources only, when syncing, then all generated files are written and reported" {
   sync_run
   [ "$status" -eq 0 ]
-  [ -f "$REPO/CLAUDE.md" ]
+  [ ! -e "$REPO/CLAUDE.md" ]
   [ -f "$REPO/GEMINI.md" ]
   [ -f "$REPO/.gemini/agents/alpha.md" ]
   [ -f "$REPO/.gemini/agents/beta.md" ]
   [ -f "$REPO/.github/agents/alpha.agent.md" ]
   [ -f "$REPO/.github/agents/beta.agent.md" ]
-  [[ "$output" == *"Updated CLAUDE.md"* ]]
+  [[ "$output" == *"Updated GEMINI.md"* ]]
+  [[ "$output" != *"CLAUDE.md"* ]]
   [[ "$output" == *"Updated .github/agents/beta.agent.md"* ]]
 }
 
-@test "given AGENTS.md, when syncing, then CLAUDE.md and GEMINI.md start with the marker followed by the content" {
+@test "given AGENTS.md, when syncing, then GEMINI.md starts with the marker followed by the content" {
   sync_run
-  [ "$(sed -n 1p "$REPO/CLAUDE.md")" = '<!-- Generated from AGENTS.md by scripts/sync-agent-files.sh. Edit AGENTS.md instead. -->' ]
-  [ -z "$(sed -n 2p "$REPO/CLAUDE.md")" ]
-  [ "$(tail -n +3 "$REPO/CLAUDE.md")" = "$(cat "$REPO/AGENTS.md")" ]
-  cmp "$REPO/CLAUDE.md" "$REPO/GEMINI.md"
+  [ "$(sed -n 1p "$REPO/GEMINI.md")" = '<!-- Generated from AGENTS.md by scripts/sync-agent-files.sh. Edit AGENTS.md instead. -->' ]
+  [ -z "$(sed -n 2p "$REPO/GEMINI.md")" ]
+  [ "$(tail -n +3 "$REPO/GEMINI.md")" = "$(cat "$REPO/AGENTS.md")" ]
 }
 
 @test "given a second run, when nothing changed, then it prints nothing and exits 0" {
@@ -44,9 +44,8 @@ setup() {
   printf '# Project\n\nChanged.\n' > "$REPO/AGENTS.md"
   sync_run
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Updated CLAUDE.md"* ]]
   [[ "$output" == *"Updated GEMINI.md"* ]]
-  grep -q 'Changed\.' "$REPO/CLAUDE.md"
+  grep -q 'Changed\.' "$REPO/GEMINI.md"
 }
 
 # --- frontmatter conversion -------------------------------------------------
@@ -206,9 +205,10 @@ AGENT
 @test "given missing generated files, when running --check, then it exits 1 naming each as out of date and writes nothing" {
   sync_run --check
   [ "$status" -eq 1 ]
-  [[ "$stderr" == *"CLAUDE.md is out of date. Run scripts/sync-agent-files.sh"* ]]
+  [[ "$stderr" == *"GEMINI.md is out of date. Run scripts/sync-agent-files.sh"* ]]
   [[ "$stderr" == *".gemini/agents/alpha.md is out of date."* ]]
-  [ ! -e "$REPO/CLAUDE.md" ]
+  [[ "$stderr" != *"CLAUDE.md"* ]]
+  [ ! -e "$REPO/GEMINI.md" ]
 }
 
 @test "given a stale generated file, when running --check, then it exits 1 with an out-of-date message" {
@@ -216,8 +216,8 @@ AGENT
   printf '# Project\n\nChanged.\n' > "$REPO/AGENTS.md"
   sync_run --check
   [ "$status" -eq 1 ]
-  [[ "$stderr" == *"CLAUDE.md is out of date."* ]]
   [[ "$stderr" == *"GEMINI.md is out of date."* ]]
+  [[ "$stderr" != *"CLAUDE.md"* ]]
   [[ "$stderr" != *"alpha"* ]]
 }
 
@@ -234,10 +234,10 @@ AGENT
 @test "given a hand-edited generated file, when running --check, then it only reports out of date and does not refuse" {
   sync_run
   g add -A && g commit -q -m gen
-  echo "hand edit" >> "$REPO/CLAUDE.md"
+  echo "hand edit" >> "$REPO/GEMINI.md"
   sync_run --check
   [ "$status" -eq 1 ]
-  [[ "$stderr" == *"CLAUDE.md is out of date."* ]]
+  [[ "$stderr" == *"GEMINI.md is out of date."* ]]
   [[ "$stderr" != *"edited by hand"* ]]
 }
 
@@ -246,23 +246,24 @@ AGENT
 @test "given an unstaged hand edit to a generated file, when syncing, then it refuses with exit 1, explains, and keeps the edit" {
   sync_run
   g add -A && g commit -q -m gen
-  echo "hand edit" >> "$REPO/CLAUDE.md"
+  echo "hand edit" >> "$REPO/GEMINI.md"
   sync_run
   [ "$status" -eq 1 ]
-  [[ "$stderr" == *"CLAUDE.md is generated from AGENTS.md and was edited by hand."* ]]
-  [[ "$stderr" == *"Move the change to AGENTS.md, then undo it here: git checkout HEAD -- CLAUDE.md"* ]]
-  grep -q "hand edit" "$REPO/CLAUDE.md"
+  [[ "$stderr" == *"GEMINI.md is generated from AGENTS.md and was edited by hand."* ]]
+  [[ "$stderr" == *"Move the change to AGENTS.md, then undo it here: git checkout HEAD -- GEMINI.md"* ]]
+  grep -q "hand edit" "$REPO/GEMINI.md"
 }
 
 @test "given a refused hand edit, when another generated file is also stale, then nothing is rewritten" {
   sync_run
   g add -A && g commit -q -m gen
-  echo "hand edit" >> "$REPO/CLAUDE.md"
-  printf '# Project\n\nChanged.\n' > "$REPO/AGENTS.md"
+  echo "hand edit" >> "$REPO/GEMINI.md"
+  sed 's/^description: .*/description: Changed description./' "$REPO/.claude/agents/beta.md" > "$BATS_TEST_TMPDIR/beta.new"
+  mv "$BATS_TEST_TMPDIR/beta.new" "$REPO/.claude/agents/beta.md"
   sync_run
   [ "$status" -eq 1 ]
   [ -z "$output" ]
-  run ! grep -q 'Changed' "$REPO/GEMINI.md"
+  run ! grep -q 'Changed' "$REPO/.gemini/agents/beta.md"
 }
 
 @test "given a hand-edited generated agent, when syncing, then the message names its .claude/agents source" {
@@ -289,11 +290,10 @@ AGENT
   sync_run
   g add -A && g commit -q -m gen
   printf '# Project\n\nChanged.\n' > "$REPO/AGENTS.md"
-  { echo '<!-- Generated from AGENTS.md by scripts/sync-agent-files.sh. Edit AGENTS.md instead. -->'; echo; cat "$REPO/AGENTS.md"; } > "$REPO/CLAUDE.md"
+  { echo '<!-- Generated from AGENTS.md by scripts/sync-agent-files.sh. Edit AGENTS.md instead. -->'; echo; cat "$REPO/AGENTS.md"; } > "$REPO/GEMINI.md"
   sync_run
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Updated GEMINI.md"* ]]
-  [[ "$output" != *"Updated CLAUDE.md"* ]]
+  [[ "$output" != *"GEMINI.md"* ]]
 }
 
 # --- --staged ---------------------------------------------------------------
@@ -306,10 +306,9 @@ AGENT
   printf '# Project\n\nUnstaged change.\n' > "$REPO/AGENTS.md"
   sync_run --staged
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Updated CLAUDE.md"* ]]
-  grep -q 'Staged change' "$REPO/CLAUDE.md"
-  run ! grep -q 'Unstaged change' "$REPO/CLAUDE.md"
-  g show :CLAUDE.md | grep -q 'Staged change'
+  [[ "$output" == *"Updated GEMINI.md"* ]]
+  grep -q 'Staged change' "$REPO/GEMINI.md"
+  run ! grep -q 'Unstaged change' "$REPO/GEMINI.md"
   g show :GEMINI.md | grep -q 'Staged change'
   # the unstaged source edit is untouched
   grep -q 'Unstaged change' "$REPO/AGENTS.md"
@@ -331,7 +330,7 @@ AGENT
 @test "given no generated files yet, when syncing with --staged, then the new files are written and added to the index" {
   sync_run --staged
   [ "$status" -eq 0 ]
-  g ls-files --error-unmatch CLAUDE.md GEMINI.md .gemini/agents/alpha.md .github/agents/beta.agent.md
+  g ls-files --error-unmatch GEMINI.md .gemini/agents/alpha.md .github/agents/beta.agent.md
 }
 
 @test "given a working tree file already current but not staged, when syncing with --staged, then it is staged without an Updated message" {
@@ -340,7 +339,7 @@ AGENT
   sync_run --staged
   [ "$status" -eq 0 ]
   [ -z "$output" ]
-  g ls-files --error-unmatch CLAUDE.md
+  g ls-files --error-unmatch GEMINI.md
 }
 
 @test "given an agent source that is untracked, when syncing with --staged, then it is ignored" {
@@ -409,10 +408,49 @@ AGENT
   [ -e "$REPO/.gemini/agents/beta.md" ]
 }
 
-@test "given no .claude/agents directory content, when syncing, then only CLAUDE.md and GEMINI.md are generated" {
+@test "given no .claude/agents directory content, when syncing, then only GEMINI.md is generated" {
   g rm -q -r .claude/agents
   sync_run
   [ "$status" -eq 0 ]
-  [ -e "$REPO/CLAUDE.md" ]
+  [ -e "$REPO/GEMINI.md" ]
+  [ ! -e "$REPO/CLAUDE.md" ]
   [ -z "$(ls -A "$REPO/.gemini/agents" 2>/dev/null)" ]
+}
+
+# --- CLAUDE.md is hand-kept, never generated ---------------------------------
+
+claude_fixture() {
+  printf '<!-- hand kept -->\n@AGENTS.md\n\nodd content \001 without trailing newline' > "$REPO/CLAUDE.md"
+  g add CLAUDE.md && g commit -q -m "chore: add CLAUDE.md"
+  cp "$REPO/CLAUDE.md" "$BATS_TEST_TMPDIR/claude.orig"
+}
+
+@test "given a hand-kept CLAUDE.md, when syncing, then it is left byte-identical and not mentioned" {
+  claude_fixture
+  sync_run
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"CLAUDE.md"* ]]
+  cmp "$REPO/CLAUDE.md" "$BATS_TEST_TMPDIR/claude.orig"
+  sync_run
+  [ -z "$output" ]
+}
+
+@test "given a hand-kept CLAUDE.md, when syncing with --staged, then it is left byte-identical and not staged" {
+  claude_fixture
+  printf '# Project\n\nStaged change.\n' > "$REPO/AGENTS.md"
+  g add AGENTS.md
+  sync_run --staged
+  [ "$status" -eq 0 ]
+  cmp "$REPO/CLAUDE.md" "$BATS_TEST_TMPDIR/claude.orig"
+  [[ "$(g diff --cached --name-only)" != *"CLAUDE.md"* ]]
+}
+
+@test "given a hand-kept CLAUDE.md and generated files in sync, when running --check, then it exits 0 and CLAUDE.md is untouched" {
+  claude_fixture
+  sync_run
+  sync_run --check
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [ -z "$stderr" ]
+  cmp "$REPO/CLAUDE.md" "$BATS_TEST_TMPDIR/claude.orig"
 }

@@ -15,11 +15,11 @@ setup() {
   [ "$status" -eq 0 ]
   files=$(g show --name-only --format= HEAD)
   [[ "$files" == *"AGENTS.md"* ]]
-  [[ "$files" == *"CLAUDE.md"* ]]
+  [[ "$files" != *"CLAUDE.md"* ]]
   [[ "$files" == *"GEMINI.md"* ]]
   [[ "$files" == *".gemini/agents/alpha.md"* ]]
   [[ "$files" == *".github/agents/alpha.agent.md"* ]]
-  g show HEAD:CLAUDE.md | grep -q 'New content'
+  g show HEAD:GEMINI.md | grep -q 'New content'
   [ -z "$(g status --porcelain)" ]
 }
 
@@ -34,12 +34,12 @@ setup() {
 
 @test "given a hand-edited generated file staged, when committing, then the commit is rejected" {
   make_synced_repo_hooks
-  echo "hand edit" >> "$REPO/CLAUDE.md"
-  g add CLAUDE.md
+  echo "hand edit" >> "$REPO/GEMINI.md"
+  g add GEMINI.md
   before=$(g rev-parse HEAD)
   run g commit -m "chore: sneaky"
   [ "$status" -ne 0 ]
-  [[ "$output" == *"CLAUDE.md is generated from AGENTS.md and was edited by hand."* ]]
+  [[ "$output" == *"GEMINI.md is generated from AGENTS.md and was edited by hand."* ]]
   [ "$(g rev-parse HEAD)" = "$before" ]
 }
 

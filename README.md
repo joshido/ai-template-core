@@ -28,6 +28,8 @@ A project-agnostic four-agent AI development workflow for Claude Code, Antigravi
 | `scripts/install-hooks.sh` | Enables `.githooks` without overwriting an existing hook setup |
 | `.github/workflows/agent-files.yml` | CI check that all generated files are in sync |
 | `.github/workflows/commits.yml` | CI check that a PR has no unsquashed fixup commits and every commit subject is a Conventional Commit |
+| `.github/ISSUE_TEMPLATE/` | Bug and Feature issue forms; they set the issue type when your account or organization has Bug and Feature types |
+| `.github/pull_request_template.md` | PR description template with a merge checklist |
 
 ## How to Use
 

@@ -1,0 +1,44 @@
+name: Feature
+description: Propose a new feature or an improvement.
+type: Feature
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: One or two sentences on what the feature does.
+    validations:
+      required: true
+  - type: textarea
+    id: background
+    attributes:
+      label: Background
+      description: Why it's needed and what prompted it.
+    validations:
+      required: true
+  - type: textarea
+    id: decisions
+    attributes:
+      label: Decisions
+      description: Anything already decided about the design.
+  - type: textarea
+    id: desired
+    attributes:
+      label: Desired behaviour
+      description: What the user can do once it's built.
+    validations:
+      required: true
+  - type: textarea
+    id: to-check
+    attributes:
+      label: To check before building
+      description: Open questions to settle first.
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      placeholder: |
+        - [ ] ...
+    validations:
+      required: true

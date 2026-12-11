@@ -3,7 +3,8 @@
     "allow": [
       "Bash(bats *)",
       "Bash(shellcheck *)",
-      "Bash(zizmor *)"
+      "Bash(zizmor *)",
+      "Bash(scripts/check.sh)"
     ],
     "deny": [
       "Edit(/.agents/agents/**)",
@@ -20,6 +21,16 @@
           {
             "type": "command",
             "command": "\"$CLAUDE_PROJECT_DIR\"/scripts/install-hooks.sh"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/scripts/stop-check.sh"
           }
         ]
       }

@@ -60,7 +60,7 @@ Subagents are defined in `.claude/agents/` and generated for Antigravity CLI (`.
 ## Branches and Commits
 
 - Branch from `main` (shared ancestry; never an orphan `main`): `feat/<name>` or `fix/<name>`, kebab-case.
-- Never push directly to `main` — this includes documentation.
+- The pre-push hook refuses pushes to `main`; open a PR instead.
 - Open a PR when a feature is shippable or complete — not per task.
 - Do not schedule check-ins, reminders, or recurring routines to monitor a PR. Subscribing to PR activity events is fine; act on them as they arrive.
 - Commits: `<type>(<scope>): <description>`, types `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `style`, `ci`. Example: `fix(api): handle null response from upstream`.

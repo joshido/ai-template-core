@@ -14,15 +14,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Shellcheck
-        run: shellcheck scripts/*.sh .githooks/*
       - name: Install bats
         # A global npm install fails on the runner (no write access to /usr/local), so install under $HOME.
         run: | # zizmor: ignore[adhoc-packages] exact version pinned; Dependabot cannot track it
           npm install --prefix "$HOME/.bats" bats@1.13.0
           echo "$HOME/.bats/node_modules/.bin" >> "$GITHUB_PATH"
-      - name: Bats tests
-        run: bats test
+      - name: Checks
+        run: scripts/check.sh
       - name: Zizmor
         env:
           GH_TOKEN: ${{ github.token }}

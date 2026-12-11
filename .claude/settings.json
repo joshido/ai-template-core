@@ -10,6 +10,7 @@
       "Edit(/.agents/agents/**)",
       "Edit(/.codex/agents/**)",
       "Edit(/.github/agents/**)",
+      "Edit(/.agents/rules/**)",
       "Bash(cd)",
       "Bash(cd *)"
     ]

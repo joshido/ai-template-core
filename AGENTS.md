@@ -21,7 +21,7 @@ This repo builds [describe your project]. Each component lives in its own folder
 - Ask when something is unclear instead of guessing; a wrong guess costs a rework.
 - If the user states something exists, treat it as fact and use the web to verify if needed: it may be newer than your training data.
 - Shell: use absolute paths instead of `cd`; the permission settings block `cd`.
-- Generated files: `.agents/agents/`, `.codex/agents/`, `.github/agents/`, `.claude/skills/` are rebuilt by `scripts/sync-agent-files.sh`, so a hand edit is lost and the pre-commit hook rejects it. Make the change in `AGENTS.md`, `.claude/agents/` or `.agents/skills/` instead, even when asked to edit a copy.
+- Generated files: `.agents/agents/`, `.codex/agents/`, `.github/agents/`, `.agents/rules/`, `.claude/skills/` are rebuilt by `scripts/sync-agent-files.sh`, so a hand edit is lost and the pre-commit hook rejects it. Make the change in `AGENTS.md`, `.claude/agents/`, `.claude/rules/` or `.agents/skills/` instead, even when asked to edit a copy.
 - `CLAUDE.md` only imports `AGENTS.md`, so put instructions in `AGENTS.md`.
 - Write a task prompt in four parts: Goal, Context (files, errors), Constraints and Done when.
 

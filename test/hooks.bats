@@ -47,6 +47,20 @@ setup() {
   [ -z "$(g status --porcelain)" ]
 }
 
+@test "given a staged new rule source, when committing, then the generated Antigravity rule lands in the same commit" {
+  mkdir -p "$REPO/.claude/rules"
+  printf -- '---\ndescription: Foo rule.\npaths:\n  - "a/**"\n---\n\n# Foo\n' > "$REPO/.claude/rules/foo.md"
+  g add .claude/rules/foo.md
+  run g commit -m "feat(rules): add foo"
+  [ "$status" -eq 0 ]
+  files=$(g show --name-only --format= HEAD)
+  [[ "$files" == *".claude/rules/foo.md"* ]]
+  [[ "$files" == *".agents/rules/foo.md"* ]]
+  g show HEAD:.agents/rules/foo.md | grep -Fxq 'trigger: glob'
+  g show HEAD:.agents/rules/foo.md | grep -q '^<!-- Generated from .claude/rules/foo.md by scripts/sync-agent-files.sh'
+  [ -z "$(g status --porcelain)" ]
+}
+
 @test "given a hand-edited generated file staged, when committing, then the commit is rejected" {
   make_synced_repo_hooks
   echo "hand edit" >> "$REPO/.agents/agents/alpha.md"

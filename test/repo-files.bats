@@ -704,3 +704,74 @@ assert "\"$CLAUDE_PROJECT_DIR\"/scripts/install-hooks.sh" in start, start'
 @test "given the instruction sources, when searching for booster words, then there are none" {
   run ! grep -nE '\bNever\b|NEVER|IMPORTANT|\bMUST\b|CRITICAL|ALWAYS' "$REAL_ROOT/AGENTS.md" "$REAL_ROOT"/.claude/agents/*.md "$REAL_ROOT"/.agents/skills/*/SKILL.md
 }
+
+# --- scoped rules -------------------------------------------------------------
+
+@test "given the real repo, when reading .claude/rules/bats-tests.md, then it scopes to the bats tests and the helper and has a description" {
+  f="$REAL_ROOT/.claude/rules/bats-tests.md"
+  [ -f "$f" ]
+  fm=$(awk '/^---[ \t]*$/ { if (++n == 2) exit; next } n == 1' "$f")
+  [[ "$fm" == *"description:"* ]]
+  paths=$(printf '%s\n' "$fm" | sed -n 's/^[[:space:]]*-[[:space:]]*//p' | tr -d "\"'" )
+  [ "$paths" = "$(printf 'test/**/*.bats\ntest/test_helper.bash')" ]
+}
+
+@test "given the bats rule body, when reading it, then it covers run !, the \$output reset, anchoring doc tests and stubbing tools via PATH" {
+  f="$REAL_ROOT/.claude/rules/bats-tests.md"
+  [ -f "$f" ]
+  grep -Fq 'run !' "$f"
+  grep -Fq '$output' "$f"
+  grep -Fq 'PATH' "$f"
+  grep -qi 'anchor' "$f"
+  grep -qi 'exact line' "$f"
+}
+
+@test "given the generated bats rule, when reading it, then it is a glob rule with both globs, a description and the marker" {
+  f="$REAL_ROOT/.agents/rules/bats-tests.md"
+  [ -f "$f" ]
+  grep -Fxq 'trigger: glob' "$f"
+  grep -Fxq 'globs: "test/**/*.bats, test/test_helper.bash"' "$f"
+  grep -q '^description: "..*"$' "$f"
+  grep -Fxq '<!-- Generated from .claude/rules/bats-tests.md by scripts/sync-agent-files.sh. Edit that file instead. -->' "$f"
+}
+
+@test "given the real repo, when running sync-agent-files.sh --check, then the generated rules are in sync too" {
+  [ -f "$REAL_ROOT/.agents/rules/bats-tests.md" ]
+  run bash "$REAL_ROOT/scripts/sync-agent-files.sh" --check
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "given .claude/settings.json, when reading permissions.deny, then it blocks edits to the generated rules folder" {
+  settings_py 'assert "Edit(/.agents/rules/**)" in d["permissions"]["deny"], d["permissions"]["deny"]'
+}
+
+@test "given AGENTS.md, when reading the generated-files rule, then it lists .agents/rules/" {
+  rule=$(grep -m1 '^- Generated files:' "$REAL_ROOT/AGENTS.md")
+  [ -n "$rule" ]
+  list=${rule%%. *}
+  [[ "$list" == *".agents/rules/"* ]]
+}
+
+@test "given README.md, when reading What's Included, then it has rows for .claude/rules/ and .agents/rules/" {
+  grep -q '^| `.claude/rules/`' "$REAL_ROOT/README.md"
+  grep -q '^| `.agents/rules/`' "$REAL_ROOT/README.md"
+}
+
+@test "given README.md, when reading the Customization section, then a Rules bullet explains paths becoming globs" {
+  sec=$(awk '/^## /{in_s = ($0 == "## Customization")} in_s' "$REAL_ROOT/README.md")
+  line=$(printf '%s\n' "$sec" | grep -m1 '^- \*\*Rules\*\*')
+  [ -n "$line" ]
+  [[ "$line" == *".claude/rules/"* ]]
+  [[ "$line" == *"paths"* ]]
+  [[ "$line" == *"globs"* ]]
+}
+
+@test "given README.md, when reading the AI Tool Support table, then Antigravity lists .agents/rules/ and Claude Code lists .claude/rules/" {
+  sec=$(awk '/^## /{in_s = ($0 == "## AI Tool Support")} in_s' "$REAL_ROOT/README.md")
+  [ -n "$sec" ]
+  ag=$(printf '%s\n' "$sec" | grep -m1 '^| Antigravity CLI |')
+  cc=$(printf '%s\n' "$sec" | grep -m1 '^| Claude Code |')
+  [[ "$ag" == *".agents/rules/"* ]]
+  [[ "$cc" == *".claude/rules/"* ]]
+}

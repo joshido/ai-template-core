@@ -15,10 +15,10 @@ A project-agnostic four-agent AI development workflow for Claude Code, Antigravi
 | `.ai/plan-template.md` | Required format for presenting implementation plans |
 | `.ai/lessons-learned.md` | Short log of mistakes and how to avoid them |
 | `.ai/session-notes.md` | Orchestrator notes for the current feature (created on first use) |
-| `.claude/settings.json` | Claude Code settings; its SessionStart hook runs `install-hooks.sh` |
+| `.claude/settings.json` | Claude Code settings: enables the GitHub plugin, sets permissions (allows the test and lint commands but not git commands, so hooks can't be skipped silently; blocks edits to generated agent files and `cd`), and runs `install-hooks.sh` at session start |
 | `.agents/hooks.json` | Antigravity CLI SessionStart hook; runs `install-hooks.sh` |
 | `.github/hooks/install-hooks.json` | Copilot cloud agent and CLI sessionStart hook; runs `install-hooks.sh` |
-| `scripts/sync-agent-files.sh` | Regenerates the Antigravity and Copilot agents |
+| `scripts/sync-agent-files.sh` | Regenerates the Antigravity, Codex and Copilot agents |
 | `.githooks/pre-commit` | Runs the sync script on every commit; blocks commits that edit a generated file by hand |
 | `.githooks/pre-push` | Blocks pushing unsquashed `fixup!`/`squash!`/`amend!` commits |
 | `.githooks/commit-msg` | Blocks commits whose subject is not a Conventional Commit |
@@ -33,7 +33,7 @@ A project-agnostic four-agent AI development workflow for Claude Code, Antigravi
 1. Copy all files into the root of your new repository.
 2. Enable the git hooks once per clone: `scripts/install-hooks.sh`. Claude Code, Antigravity CLI, and Copilot's cloud agent and CLI run it at session start (Copilot's hook is bash-only, so on Windows run the script yourself). It never overwrites an existing `core.hooksPath` or custom hooks; if you have them, it tells you to call `.githooks/pre-commit`, `.githooks/pre-push` and `.githooks/commit-msg` from your own hooks.
 3. Replace the `<!-- CUSTOMIZE -->` section in `AGENTS.md` with a description of your project, then commit.
-4. Add your permissions and preferences to `.claude/settings.json`.
+4. Add your permissions and preferences to `.claude/settings.json`. Claude Code installs the listed plugins after you trust the folder.
 5. Delete this README or replace it with your project README.
 
 ## Customization

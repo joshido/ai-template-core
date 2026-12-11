@@ -1,4 +1,18 @@
 {
+  "permissions": {
+    "allow": [
+      "Bash(bats *)",
+      "Bash(shellcheck *)",
+      "Bash(zizmor *)"
+    ],
+    "deny": [
+      "Edit(/.agents/agents/**)",
+      "Edit(/.codex/agents/**)",
+      "Edit(/.github/agents/**)",
+      "Bash(cd)",
+      "Bash(cd *)"
+    ]
+  },
   "hooks": {
     "SessionStart": [
       {
@@ -10,5 +24,8 @@
         ]
       }
     ]
+  },
+  "enabledPlugins": {
+    "github@claude-plugins-official": true
   }
 }

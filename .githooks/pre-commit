@@ -1,4 +1,4 @@
 #!/bin/sh
-# Regenerate and stage the Antigravity/Copilot agents
-# from the staged .claude/agents/.
+# Regenerate and stage the Antigravity, Codex and Copilot agents and the
+# Claude Code skill copies from the staged sources.
 exec "$(git rev-parse --show-toplevel)/scripts/sync-agent-files.sh" --staged

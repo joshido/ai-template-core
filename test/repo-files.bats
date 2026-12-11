@@ -213,3 +213,53 @@ assert not [r for r in allow if r.startswith("Bash(git")], allow'
   [[ "$row" == *"plugin"* ]]
   [[ "$row" == *"permissions"* ]]
 }
+
+# --- shared skills ----------------------------------------------------------
+
+@test "given .agents/skills, when listing it, then it has exactly write-plan, commit-and-pr and fixup-commits" {
+  [ -d "$REAL_ROOT/.agents/skills" ]
+  [ "$(ls "$REAL_ROOT/.agents/skills" | sort | tr '\n' ' ')" = "commit-and-pr fixup-commits write-plan " ]
+}
+
+@test "given each shared skill, when reading its SKILL.md, then name matches the folder, description is set and the Claude copy is generated" {
+  for n in write-plan commit-and-pr fixup-commits; do
+    f="$REAL_ROOT/.agents/skills/$n/SKILL.md"
+    [ -f "$f" ] || { echo "missing $f" >&2; return 1; }
+    fm=$(awk '/^---[ \t]*$/{if (++c == 2) exit; next} c == 1' "$f")
+    printf '%s\n' "$fm" | grep -qx "name: $n" || { echo "bad name in $f" >&2; return 1; }
+    desc=$(printf '%s\n' "$fm" | sed -n 's/^description:[[:space:]]*//p')
+    [ -n "$desc" ] || { echo "empty description in $f" >&2; return 1; }
+    g="$REAL_ROOT/.claude/skills/$n/SKILL.md"
+    [ -f "$g" ] || { echo "missing $g" >&2; return 1; }
+    grep -Fxq "<!-- Generated from .agents/skills/$n/SKILL.md by scripts/sync-agent-files.sh. Edit that file instead. -->" "$g"
+  done
+}
+
+@test "given the repo, when looking for the plan template, then .ai/plan-template.md is gone and write-plan holds the plan format" {
+  [ ! -e "$REAL_ROOT/.ai/plan-template.md" ]
+  f="$REAL_ROOT/.agents/skills/write-plan/SKILL.md"
+  [ -f "$f" ]
+  grep -Fq '## Plan:' "$f"
+  grep -Fq '**Out of scope:**' "$f"
+}
+
+@test "given AGENTS.md, when reading it, then it names the three skills, not plan-template, and the generated-files rule lists .claude/skills/" {
+  for n in write-plan commit-and-pr fixup-commits; do
+    grep -q "$n" "$REAL_ROOT/AGENTS.md" || { echo "AGENTS.md missing $n" >&2; return 1; }
+  done
+  run ! grep -q 'plan-template' "$REAL_ROOT/AGENTS.md"
+  rule=$(grep -m1 '^- Never edit generated files' "$REAL_ROOT/AGENTS.md")
+  [ -n "$rule" ]
+  [[ "$rule" == *".claude/skills/"* ]]
+}
+
+@test "given the git rebase autosquash command, when searching, then it lives in fixup-commits and not in AGENTS.md" {
+  grep -Fq 'GIT_SEQUENCE_EDITOR' "$REAL_ROOT/.agents/skills/fixup-commits/SKILL.md"
+  run ! grep -q 'GIT_SEQUENCE_EDITOR' "$REAL_ROOT/AGENTS.md"
+}
+
+@test "given README.md, when reading it, then it does not mention plan-template and lists the skill folders in What's Included" {
+  run ! grep -q 'plan-template' "$REAL_ROOT/README.md"
+  grep -q '^| `.agents/skills/`' "$REAL_ROOT/README.md"
+  grep -q '^| `.claude/skills/`' "$REAL_ROOT/README.md"
+}

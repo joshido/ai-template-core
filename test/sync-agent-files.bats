@@ -1112,3 +1112,273 @@ ag_tools() { # $1 = agent name
   [ "$(ag_tools delta)" = "$(printf 'run_command\nread_file\nsearch_web')" ]
   grep -Fxq 'tools: ["execute", "read", "search", "agent", "web", "todo", "github/*"]' "$REPO/.github/agents/delta.agent.md"
 }
+
+# --- skills -----------------------------------------------------------------
+
+SKILL_MARKER='<!-- Generated from .agents/skills/foo/SKILL.md by scripts/sync-agent-files.sh. Edit that file instead. -->'
+
+# Write .agents/skills/<name>/SKILL.md from stdin.
+write_skill() { # $1 = skill name
+  mkdir -p "$REPO/.agents/skills/$1"
+  cat > "$REPO/.agents/skills/$1/SKILL.md"
+}
+
+# A valid skill named foo, with an extra frontmatter key and extra blank lines before the body.
+write_foo() {
+  write_skill foo <<'SKILL'
+---
+name: foo
+description: Foo skill.
+allowed-tools: Bash
+---
+
+
+# Foo
+
+Foo body line.
+SKILL
+}
+
+@test "given a skill source, when syncing, then it is copied to .claude/skills with the marker after the frontmatter and exact content" {
+  write_foo
+  sync_run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Updated .claude/skills/foo/SKILL.md"* ]]
+  printf -- '---\nname: foo\ndescription: Foo skill.\nallowed-tools: Bash\n---\n\n%s\n\n# Foo\n\nFoo body line.\n' "$SKILL_MARKER" > "$BATS_TEST_TMPDIR/expected"
+  run diff "$BATS_TEST_TMPDIR/expected" "$REPO/.claude/skills/foo/SKILL.md"
+  [ "$status" -eq 0 ]
+}
+
+@test "given a CRLF skill source, when syncing, then the generated skill has no carriage returns and the same content" {
+  mkdir -p "$REPO/.agents/skills/foo"
+  printf -- '---\r\nname: foo\r\ndescription: Foo skill.\r\n---\r\n\r\n# Foo\r\n' > "$REPO/.agents/skills/foo/SKILL.md"
+  sync_run
+  [ "$status" -eq 0 ]
+  printf -- '---\nname: foo\ndescription: Foo skill.\n---\n\n%s\n\n# Foo\n' "$SKILL_MARKER" > "$BATS_TEST_TMPDIR/expected"
+  run diff "$BATS_TEST_TMPDIR/expected" "$REPO/.claude/skills/foo/SKILL.md"
+  [ "$status" -eq 0 ]
+}
+
+@test "given a skill, when syncing twice, then the second run prints nothing" {
+  write_foo
+  sync_run
+  [ -f "$REPO/.claude/skills/foo/SKILL.md" ]
+  sync_run
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "given a skill without frontmatter, when syncing, then it fails naming the source and writes nothing" {
+  write_skill foo <<'SKILL'
+# Foo
+
+No frontmatter.
+SKILL
+  sync_run
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".agents/skills/foo/SKILL.md: skill frontmatter must set name (matching its folder) and description"* ]]
+  [ -z "$output" ]
+  [ ! -e "$REPO/.claude/skills" ]
+  [ ! -e "$REPO/.agents/agents" ]
+}
+
+@test "given a skill whose name differs from its folder, when syncing, then it fails with the frontmatter message and writes nothing" {
+  write_skill foo <<'SKILL'
+---
+name: other
+description: Foo skill.
+---
+
+Body.
+SKILL
+  sync_run
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".agents/skills/foo/SKILL.md: skill frontmatter must set name (matching its folder) and description"* ]]
+  [ ! -e "$REPO/.claude/skills" ]
+  [ ! -e "$REPO/.agents/agents" ]
+}
+
+@test "given a skill with an empty description, when running --check, then it fails with the frontmatter message" {
+  write_skill foo <<'SKILL'
+---
+name: foo
+description:
+---
+
+Body.
+SKILL
+  sync_run --check
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".agents/skills/foo/SKILL.md: skill frontmatter must set name (matching its folder) and description"* ]]
+  [ ! -e "$REPO/.claude/skills" ]
+}
+
+@test "given an invalid skill, when syncing with --staged, then it fails and stages nothing" {
+  write_skill foo <<'SKILL'
+---
+name: wrong
+description: Foo.
+---
+
+Body.
+SKILL
+  g add -A
+  sync_run --staged
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".agents/skills/foo/SKILL.md: skill frontmatter must set name (matching its folder) and description"* ]]
+  [ -z "$(g diff --cached --name-only -- .claude/skills .agents/agents)" ]
+}
+
+@test "given an invalid skill and a stale agent output, when syncing, then nothing is rewritten" {
+  sync_run
+  g add -A && g commit -q -m gen
+  edit_desc alpha
+  write_skill foo <<'SKILL'
+---
+name: foo
+---
+
+Body.
+SKILL
+  sync_run
+  [ "$status" -eq 1 ]
+  [ -z "$(g status --porcelain -- .agents/agents .github .codex .claude/skills)" ]
+  run ! grep -q 'Changed description' "$REPO/.agents/agents/alpha.md"
+}
+
+@test "given other files in a skill folder, when syncing, then each is not copied, warned about on stderr, and the sync succeeds" {
+  write_foo
+  mkdir -p "$REPO/.agents/skills/foo/scripts"
+  echo 'echo hi' > "$REPO/.agents/skills/foo/scripts/run.sh"
+  echo 'notes' > "$REPO/.agents/skills/foo/notes.md"
+  sync_run
+  [ "$status" -eq 0 ]
+  [[ "$stderr" == *".agents/skills/foo/scripts/run.sh: only SKILL.md is copied to .claude/skills"* ]]
+  [[ "$stderr" == *".agents/skills/foo/notes.md: only SKILL.md is copied to .claude/skills"* ]]
+  [ -f "$REPO/.claude/skills/foo/SKILL.md" ]
+  [ ! -e "$REPO/.claude/skills/foo/notes.md" ]
+  [ ! -e "$REPO/.claude/skills/foo/scripts" ]
+}
+
+@test "given a repo without .agents/skills, when syncing, then no .claude/skills folder is created" {
+  sync_run
+  [ "$status" -eq 0 ]
+  [ ! -e "$REPO/.agents/skills" ]
+  [ ! -e "$REPO/.claude/skills" ]
+}
+
+@test "given a skill with no generated copy, when running --check, then it exits 1 saying it is out of date" {
+  sync_run
+  g add -A && g commit -q -m gen
+  write_foo
+  sync_run --check
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/skills/foo/SKILL.md is out of date. Run scripts/sync-agent-files.sh"* ]]
+  [ ! -e "$REPO/.claude/skills" ]
+}
+
+@test "given an edited skill source, when running --check, then the generated copy is reported out of date" {
+  write_foo
+  sync_run
+  sed 's/^description: .*/description: Changed./' "$REPO/.agents/skills/foo/SKILL.md" > "$BATS_TEST_TMPDIR/s.new"
+  mv "$BATS_TEST_TMPDIR/s.new" "$REPO/.agents/skills/foo/SKILL.md"
+  sync_run --check
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/skills/foo/SKILL.md is out of date."* ]]
+}
+
+@test "given a synced skill, when running --check, then it exits 0 and prints nothing" {
+  write_foo
+  sync_run
+  [ -f "$REPO/.claude/skills/foo/SKILL.md" ]
+  sync_run --check
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [ -z "$stderr" ]
+}
+
+@test "given a generated skill whose source was removed, when running --check, then it exits 1 saying it is stale and keeps the file" {
+  write_foo
+  sync_run
+  rm -r "$REPO/.agents/skills"
+  sync_run --check
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/skills/foo/SKILL.md is stale (its source was removed). Run scripts/sync-agent-files.sh"* ]]
+  [ -e "$REPO/.claude/skills/foo/SKILL.md" ]
+}
+
+@test "given a generated skill whose source was removed, when syncing, then the file and its empty folder are removed" {
+  write_foo
+  sync_run
+  g add -A && g commit -q -m gen
+  rm -r "$REPO/.agents/skills"
+  sync_run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Removed .claude/skills/foo/SKILL.md"* ]]
+  [ ! -e "$REPO/.claude/skills/foo/SKILL.md" ]
+  [ ! -e "$REPO/.claude/skills/foo" ]
+}
+
+@test "given an unstaged hand edit to a generated skill, when syncing, then it refuses naming the source and a git checkout hint and keeps the edit" {
+  write_foo
+  sync_run
+  g add -A && g commit -q -m gen
+  echo "hand edit" >> "$REPO/.claude/skills/foo/SKILL.md"
+  sync_run
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/skills/foo/SKILL.md is generated from .agents/skills/foo/SKILL.md and was edited by hand."* ]]
+  [[ "$stderr" == *"git checkout HEAD -- .claude/skills/foo/SKILL.md"* ]]
+  grep -q "hand edit" "$REPO/.claude/skills/foo/SKILL.md"
+}
+
+@test "given a staged hand edit to a generated skill, when syncing with --staged, then it refuses with exit 1" {
+  write_foo
+  sync_run
+  g add -A && g commit -q -m gen
+  echo "hand edit" >> "$REPO/.claude/skills/foo/SKILL.md"
+  g add .claude/skills/foo/SKILL.md
+  sync_run --staged
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/skills/foo/SKILL.md is generated from .agents/skills/foo/SKILL.md and was edited by hand."* ]]
+}
+
+@test "given a staged skill source, when syncing with --staged, then the generated skill is written and staged from the index" {
+  write_foo
+  g add .agents/skills/foo/SKILL.md
+  printf '\nUnstaged tail.\n' >> "$REPO/.agents/skills/foo/SKILL.md"
+  sync_run --staged
+  [ "$status" -eq 0 ]
+  g show ":.claude/skills/foo/SKILL.md" | grep -Fxq "$SKILL_MARKER"
+  run ! grep -q 'Unstaged tail' "$REPO/.claude/skills/foo/SKILL.md"
+  [ -n "$(g diff --cached --name-only -- .claude/skills/foo/SKILL.md)" ]
+}
+
+@test "given a staged skill removal, when syncing with --staged, then the generated skill is removed from the index" {
+  write_foo
+  sync_run
+  [ -f "$REPO/.claude/skills/foo/SKILL.md" ]
+  g add -A && g commit -q -m gen
+  g rm -q -r .agents/skills
+  sync_run --staged
+  [ "$status" -eq 0 ]
+  [ -z "$(g ls-files -- .claude/skills)" ]
+}
+
+@test "given a hand-written skill with no marker and no source, when syncing in every mode, then it is left alone" {
+  mkdir -p "$REPO/.claude/skills/manual"
+  printf -- '---\nname: manual\ndescription: By hand.\n---\n\nHand body.\n' > "$REPO/.claude/skills/manual/SKILL.md"
+  cp "$REPO/.claude/skills/manual/SKILL.md" "$BATS_TEST_TMPDIR/manual.orig"
+  g add -A && g commit -q -m "chore: manual skill"
+  sync_run
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"manual"* ]]
+  sync_run --check
+  [ "$status" -eq 0 ]
+  [[ "$stderr" != *"manual"* ]]
+  sync_run --staged
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"Removed"* ]]
+  run diff "$BATS_TEST_TMPDIR/manual.orig" "$REPO/.claude/skills/manual/SKILL.md"
+  [ "$status" -eq 0 ]
+  [ -n "$(g ls-files -- .claude/skills/manual/SKILL.md)" ]
+}

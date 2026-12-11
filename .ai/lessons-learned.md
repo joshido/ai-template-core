@@ -1,6 +1,6 @@
 # Lessons Learned
 
-Read before starting any task. One line per lesson: `- <rule> — <why>`. Keep under 30 lines; merge or drop stale entries.
+Shared by every tool (Claude Code, Antigravity CLI, Codex, Copilot): read it before starting a task, and add to it after one. One line per lesson: `- <rule> — <why>`. Keep under 30 lines; merge or drop stale entries.
 
 - In bats, assert negations with `run ! cmd`, never a bare `! cmd` mid-test — bash errexit ignores negated commands, so the assert never fails.
 - Use POSIX classes like `[^[:space:]]` in awk, not `\S` — mawk/BSD awk do not support Perl escapes.
@@ -12,3 +12,5 @@ Read before starting any task. One line per lesson: `- <rule> — <why>`. Keep u
 - Validate permission-like config strictly and fail closed — a malformed deny list (YAML list, quotes, case) silently kept write tools.
 - Keep git commands out of permissions.allow — `Bash(git commit *)` also matches `--no-verify`, which skips the hooks.
 - A copied folder (skills) has two sources of truth for what to copy: in --staged mode list files from the index, never the working tree.
+- In GitHub Actions, never `npm install --global` — the runner cannot write to `/usr/local`; install with `--prefix "$HOME/..."` and append its `node_modules/.bin` to `$GITHUB_PATH`.
+- When you add a commit-message check, make bots conform too (Dependabot `commit-message.prefix`) — otherwise their PRs fail it and cannot be amended.

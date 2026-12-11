@@ -3,7 +3,7 @@ name: tester
 description: Writes BDD tests (Given/When/Then) for one task before implementation. Use after a plan is approved, before the developer.
 model: sonnet
 antigravity-model: pro
-copilot-model: Claude Sonnet 5 (copilot)
+copilot-model: Claude Sonnet 5.5 (copilot)
 ---
 
 # Tester

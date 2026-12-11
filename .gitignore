@@ -22,5 +22,14 @@ venv/
 # IDE
 .vscode/
 .idea/
-*.swp
-*.swo
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# AI tools: personal settings and local state
+.claude/settings.local.json
+CLAUDE.local.md
+.codex/*
+!.codex/agents/

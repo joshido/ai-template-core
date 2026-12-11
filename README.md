@@ -8,11 +8,11 @@ A project-agnostic four-agent AI development workflow for Claude Code, Antigravi
 
 | File | Purpose |
 |------|---------|
-| `AGENTS.md` | Single source of truth — workflow, Orchestrator role, conventions |
+| `AGENTS.md` | Short shared context — commands, conventions and decisions; the workflow itself is the `feature-workflow` skill |
 | `CLAUDE.md` | Import-only file (`@AGENTS.md`) so Claude Code reads `AGENTS.md` |
 | `.claude/agents/` | Subagents: tester, developer, reviewer, tool-caller |
 | `.agents/agents/`, `.codex/agents/`, `.github/agents/` | Generated Antigravity CLI, Codex and Copilot versions of the subagents — never edit by hand |
-| `.agents/skills/` | Shared skills: `write-plan`, `commit-and-pr`, `fixup-commits` |
+| `.agents/skills/` | Shared skills: `feature-workflow` (the Orchestrator's plan-to-PR workflow), `write-plan`, `commit-and-pr`, `fixup-commits` |
 | `.claude/skills/` | Generated copies of the shared skills for Claude Code — never edit by hand |
 | `.ai/lessons-learned.md` | Short log of mistakes and how to avoid them |
 | `.ai/session-notes.md` | Orchestrator notes for the current feature (created on first use) |
@@ -49,7 +49,7 @@ A project-agnostic four-agent AI development workflow for Claude Code, Antigravi
 
 ## Customization
 
-- **Workflow** → edit `AGENTS.md` only. Run `scripts/sync-agent-files.sh` (or just commit) to update the agent copies.
+- **Workflow** → edit `.agents/skills/feature-workflow/SKILL.md`; project context and conventions go in `AGENTS.md`. Keep `AGENTS.md` short: commands, conventions and decisions the code doesn't show, with the reason for each rule. Run `scripts/sync-agent-files.sh` (or just commit) to update the agent copies.
 - **Skills** → add or edit `.agents/skills/<name>/SKILL.md`, then commit; only `SKILL.md` is copied to `.claude/skills/`.
 - **Agent behavior** → edit the file in `.claude/agents/`, then commit. The Antigravity, Codex and Copilot versions keep `name` and `description`; Antigravity and Copilot also keep `tools` (mapped to each tool's names), while Codex limits access with `codex-sandbox`. Antigravity has no file-search or web-fetch tool, so Glob, Grep and WebFetch are dropped from its agents (search goes through `run_command`). The reviewer is made read-only with a `tools:` allowlist (Read, Grep, Glob). `disallowedTools:` is the general option that removes tools from the default set; the Antigravity and Copilot versions get an explicit list without them, and the Copilot list keeps the GitHub MCP tools (`github/*`) but no other MCP servers. Copilot groups tools, so disallowing Write or Edit removes all editing and disallowing Grep or Glob removes all search.
 - **Check on stop** → opt in by setting `CHECK_ON_STOP=1`, for example in `.claude/settings.local.json` under `"env"`; Claude Code then runs `scripts/check.sh` when a session stops with uncommitted changes and keeps working if it fails.

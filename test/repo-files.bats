@@ -15,7 +15,7 @@ load test_helper
 }
 
 @test "given AGENTS.md, when reading the generated-files rule, then it lists the Antigravity and Copilot agent folders only" {
-  rule=$(grep -m1 '^- Never edit generated files' "$REAL_ROOT/AGENTS.md")
+  rule=$(grep -m1 '^- Generated files:' "$REAL_ROOT/AGENTS.md")
   [ -n "$rule" ]
   list=${rule%%. *}
   [[ "$list" != *"CLAUDE.md"* ]]
@@ -100,7 +100,7 @@ readme_outside() { # prints everything except that section
 }
 
 @test "given AGENTS.md, when reading the generated-files rule, then it also lists .codex/agents/" {
-  rule=$(grep -m1 '^- Never edit generated files' "$REAL_ROOT/AGENTS.md")
+  rule=$(grep -m1 '^- Generated files:' "$REAL_ROOT/AGENTS.md")
   list=${rule%%. *}
   [[ "$list" == *".codex/agents/"* ]]
 }
@@ -203,13 +203,13 @@ assert not [r for r in allow if r.startswith("Bash(git")], allow'
 
 # --- shared skills ----------------------------------------------------------
 
-@test "given .agents/skills, when listing it, then it has exactly write-plan, commit-and-pr and fixup-commits" {
+@test "given .agents/skills, when listing it, then it has exactly feature-workflow, write-plan, commit-and-pr and fixup-commits" {
   [ -d "$REAL_ROOT/.agents/skills" ]
-  [ "$(ls "$REAL_ROOT/.agents/skills" | sort | tr '\n' ' ')" = "commit-and-pr fixup-commits write-plan " ]
+  [ "$(ls "$REAL_ROOT/.agents/skills" | sort | tr '\n' ' ')" = "commit-and-pr feature-workflow fixup-commits write-plan " ]
 }
 
 @test "given each shared skill, when reading its SKILL.md, then name matches the folder, description is set and the Claude copy is generated" {
-  for n in write-plan commit-and-pr fixup-commits; do
+  for n in feature-workflow write-plan commit-and-pr fixup-commits; do
     f="$REAL_ROOT/.agents/skills/$n/SKILL.md"
     [ -f "$f" ] || { echo "missing $f" >&2; return 1; }
     fm=$(awk '/^---[ \t]*$/{if (++c == 2) exit; next} c == 1' "$f")
@@ -230,12 +230,12 @@ assert not [r for r in allow if r.startswith("Bash(git")], allow'
   grep -Fq '**Out of scope:**' "$f"
 }
 
-@test "given AGENTS.md, when reading it, then it names the three skills, not plan-template, and the generated-files rule lists .claude/skills/" {
-  for n in write-plan commit-and-pr fixup-commits; do
+@test "given AGENTS.md, when reading it, then it names the four skills, not plan-template, and the generated-files rule lists .claude/skills/" {
+  for n in feature-workflow write-plan commit-and-pr fixup-commits; do
     grep -q "$n" "$REAL_ROOT/AGENTS.md" || { echo "AGENTS.md missing $n" >&2; return 1; }
   done
   run ! grep -q 'plan-template' "$REAL_ROOT/AGENTS.md"
-  rule=$(grep -m1 '^- Never edit generated files' "$REAL_ROOT/AGENTS.md")
+  rule=$(grep -m1 '^- Generated files:' "$REAL_ROOT/AGENTS.md")
   [ -n "$rule" ]
   [[ "$rule" == *".claude/skills/"* ]]
 }
@@ -256,13 +256,13 @@ assert not [r for r in allow if r.startswith("Bash(git")], allow'
 # Optional delegation and one completion check: Full = tests first then
 # implementation, Light = direct edit, no per-task review, one branch review.
 
-# Print the numbered workflow step N (full line) from AGENTS.md.
+# Print the numbered workflow step N (full line) from the feature-workflow skill.
 step_line() {
-  grep -m1 -E "^$1\. \*\*" "$REAL_ROOT/AGENTS.md"
+  grep -m1 -E "^$1\. \*\*" "$REAL_ROOT/.agents/skills/feature-workflow/SKILL.md"
 }
 
-@test "given AGENTS.md, when reading the Workflow tracks, then Full is behaviour changes with tests first then the implementation" {
-  line=$(grep -m1 '^- \*\*Full\*\* track:' "$REAL_ROOT/AGENTS.md")
+@test "given the feature-workflow skill, when reading the Workflow tracks, then Full is behaviour changes with tests first then the implementation" {
+  line=$(grep -m1 '^- \*\*Full\*\* track:' "$REAL_ROOT/.agents/skills/feature-workflow/SKILL.md")
   [ -n "$line" ]
   [[ "${line,,}" == *"behaviour changes"* ]]
   [[ "${line,,}" == *"code"* ]]
@@ -276,8 +276,8 @@ step_line() {
   [[ "$line" != *"Tester → Developer → Reviewer"* ]]
 }
 
-@test "given AGENTS.md, when reading the Light track line, then it is a direct edit with no tests written and the Orchestrator updates pinning tests" {
-  line=$(grep -m1 '^- \*\*Light\*\* track:' "$REAL_ROOT/AGENTS.md")
+@test "given the feature-workflow skill, when reading the Light track line, then it is a direct edit with no tests written and the Orchestrator updates pinning tests" {
+  line=$(grep -m1 '^- \*\*Light\*\* track:' "$REAL_ROOT/.agents/skills/feature-workflow/SKILL.md")
   [ -n "$line" ]
   [[ "${line,,}" == *"no tests"* ]]
   [[ "${line,,}" == *"orchestrator"* ]]
@@ -286,8 +286,8 @@ step_line() {
   [[ "${line,,}" != *"no tester"* ]]
 }
 
-@test "given AGENTS.md, when reading the numbered steps, then they are exactly Plan, Build, Commit, Branch review and PR in order" {
-  mapfile -t names < <(grep -E '^[0-9]+\. \*\*' "$REAL_ROOT/AGENTS.md" | sed -E 's/^([0-9]+)\. \*\*([^*]*)\*\*.*/\1 \2/')
+@test "given the feature-workflow skill, when reading the numbered steps, then they are exactly Plan, Build, Commit, Branch review and PR in order" {
+  mapfile -t names < <(grep -E '^[0-9]+\. \*\*' "$REAL_ROOT/.agents/skills/feature-workflow/SKILL.md" | sed -E 's/^([0-9]+)\. \*\*([^*]*)\*\*.*/\1 \2/')
   [ "${#names[@]}" -eq 5 ]
   [[ "${names[0]}" == "1 Plan"* ]]
   [[ "${names[1]}" == "2 Build"* ]]
@@ -296,15 +296,15 @@ step_line() {
   [[ "${names[4]}" == "5 PR"* ]]
 }
 
-@test "given AGENTS.md, when reading the old per-task steps, then Test, Implement and Review (Full tasks) are gone" {
-  run ! grep -q '\*\*Review\*\* (Full tasks)' "$REAL_ROOT/AGENTS.md"
-  run ! grep -q '\*\*Test\*\* (Full tasks)' "$REAL_ROOT/AGENTS.md"
-  run ! grep -q '\*\*Implement\*\* (Full tasks)' "$REAL_ROOT/AGENTS.md"
-  run ! grep -q 'Tester → Developer → Reviewer' "$REAL_ROOT/AGENTS.md"
-  run ! grep -qi 'per-task review' "$REAL_ROOT/AGENTS.md"
+@test "given the feature-workflow skill, when reading the old per-task steps, then Test, Implement and Review (Full tasks) are gone" {
+  run ! grep -q '\*\*Review\*\* (Full tasks)' "$REAL_ROOT/.agents/skills/feature-workflow/SKILL.md"
+  run ! grep -q '\*\*Test\*\* (Full tasks)' "$REAL_ROOT/.agents/skills/feature-workflow/SKILL.md"
+  run ! grep -q '\*\*Implement\*\* (Full tasks)' "$REAL_ROOT/.agents/skills/feature-workflow/SKILL.md"
+  run ! grep -q 'Tester → Developer → Reviewer' "$REAL_ROOT/.agents/skills/feature-workflow/SKILL.md"
+  run ! grep -qi 'per-task review' "$REAL_ROOT/.agents/skills/feature-workflow/SKILL.md"
 }
 
-@test "given AGENTS.md, when reading step 1, then the plan marks each task's track and the plan's Done when criteria" {
+@test "given the feature-workflow skill, when reading step 1, then the plan marks each task's track and the plan's Done when criteria" {
   line=$(step_line 1)
   [[ "$line" == "1. **Plan.**"* ]]
   [[ "$line" == *"write-plan"* ]]
@@ -313,7 +313,7 @@ step_line() {
   [[ "$line" == *"wait for approval"* ]]
 }
 
-@test "given AGENTS.md, when reading step 2, then Build writes failing tests first and the Tester is only for complex test design" {
+@test "given the feature-workflow skill, when reading step 2, then Build writes failing tests first and the Tester is only for complex test design" {
   line=$(step_line 2)
   [[ "$line" == "2. **Build** (Full tasks)"* ]]
   [[ "${line,,}" == *"failing tests first"* ]]
@@ -328,7 +328,7 @@ step_line() {
   [[ "${line,,}" == *"approved tests"* ]]
 }
 
-@test "given AGENTS.md, when reading step 3, then Commit uses the commit-and-pr skill once tests, lint and security checks pass" {
+@test "given the feature-workflow skill, when reading step 3, then Commit uses the commit-and-pr skill once tests, lint and security checks pass" {
   line=$(step_line 3)
   [[ "$line" == "3. **Commit**"* ]]
   [[ "$line" == *"commit-and-pr"* ]]
@@ -337,13 +337,13 @@ step_line() {
   [[ "${line,,}" != *"review"* ]]
 }
 
-@test "given AGENTS.md, when reading step 4, then the Reviewer gets the whole branch diff, Done when and the lint and security results once before the PR" {
-  review_ln=$(grep -n -E '^4\. \*\*Branch review' "$REAL_ROOT/AGENTS.md" | cut -d: -f1)
-  pr_ln=$(grep -n -E '^5\. \*\*PR\.\*\*' "$REAL_ROOT/AGENTS.md" | cut -d: -f1)
+@test "given the feature-workflow skill, when reading step 4, then the Reviewer gets the whole branch diff, Done when and the lint and security results once before the PR" {
+  review_ln=$(grep -n -E '^4\. \*\*Branch review' "$REAL_ROOT/.agents/skills/feature-workflow/SKILL.md" | cut -d: -f1)
+  pr_ln=$(grep -n -E '^5\. \*\*PR\.\*\*' "$REAL_ROOT/.agents/skills/feature-workflow/SKILL.md" | cut -d: -f1)
   [ -n "$review_ln" ]
   [ -n "$pr_ln" ]
   [ "$review_ln" -lt "$pr_ln" ]
-  line=$(sed -n "${review_ln}p" "$REAL_ROOT/AGENTS.md")
+  line=$(sed -n "${review_ln}p" "$REAL_ROOT/.agents/skills/feature-workflow/SKILL.md")
   [[ "$line" == *"Reviewer"* ]]
   [[ "${line,,}" == *"whole branch diff"* ]]
   [[ "$line" == *"Done when"* ]]
@@ -351,20 +351,20 @@ step_line() {
   [[ "${line,,}" == *"once before the pr"* ]]
 }
 
-@test "given AGENTS.md, when reading step 4, then it is skipped only when every task was Light" {
+@test "given the feature-workflow skill, when reading step 4, then it is skipped only when every task was Light" {
   line=$(step_line 4)
   [[ "${line,,}" == *"skip it only when every task was light"* ]]
   [[ "${line,,}" != *"single full"* ]]
 }
 
-@test "given AGENTS.md, when reading step 4, then fixes are folded in with fixup-commits and the PR never opens with open findings" {
+@test "given the feature-workflow skill, when reading step 4, then fixes are folded in with fixup-commits and the PR never opens with open findings" {
   line=$(step_line 4)
   [[ "$line" == *"fixup-commits"* ]]
-  [[ "$line" == *"Never open the PR with open branch-review findings"* ]]
+  [[ "$line" == *"Open the PR only when the branch review has no open findings"* ]]
 }
 
-@test "given AGENTS.md, when reading the rules, then delegation is permitted as needed and small tasks are cheaper done directly" {
-  line=$(grep -m1 -i 'subagents as needed' "$REAL_ROOT/AGENTS.md")
+@test "given the feature-workflow skill, when reading the rules, then delegation is permitted as needed and small tasks are cheaper done directly" {
+  line=$(grep -m1 -i 'subagents as needed' "$REAL_ROOT/.agents/skills/feature-workflow/SKILL.md")
   [ -n "$line" ]
   [[ "${line,,}" == *"parallel work"* ]]
   [[ "${line,,}" == *"noisy output"* ]]
@@ -372,9 +372,9 @@ step_line() {
   [[ "${line,,}" == *"cheaper done directly"* ]]
 }
 
-@test "given AGENTS.md, when reading the rules, then the Never skip a step rule is gone and unresolved findings still block a commit or PR" {
-  run ! grep -q 'Never skip a step' "$REAL_ROOT/AGENTS.md"
-  grep -q 'Never commit with failing tests' "$REAL_ROOT/AGENTS.md"
+@test "given the feature-workflow skill, when reading the rules, then there is no Never skip a step rule and open findings still block a commit" {
+  run ! grep -q 'Never skip a step' "$REAL_ROOT/.agents/skills/feature-workflow/SKILL.md"
+  grep -q 'Commit only with passing tests and no open review findings' "$REAL_ROOT/.agents/skills/feature-workflow/SKILL.md"
 }
 
 @test "given the AGENTS.md agents table, when reading the Job column, then each row describes the new roles" {
@@ -417,10 +417,10 @@ step_line() {
   [[ "${body,,}" == *"implement"* ]]
 }
 
-@test "given the developer agent, when reading its body, then it never changes the Tester's approved tests to make them pass" {
+@test "given the developer agent, when reading its body, then it doesn't weaken tests or change the Tester's approved tests to make them pass" {
   body=$(awk 'fm >= 2 {print; next} /^---[[:space:]]*$/ {fm++}' "$REAL_ROOT/.claude/agents/developer.md")
   [[ "$body" == *"Tester's approved tests"* ]]
-  line=$(printf '%s\n' "$body" | grep -i 'never' | grep -i 'approved tests' | head -n 1)
+  line=$(printf '%s\n' "$body" | grep -i "don't weaken tests" | grep -i 'approved tests' | head -n 1)
   [ -n "$line" ]
   [[ "${line,,}" == *"make them pass"* ]]
 }
@@ -540,8 +540,8 @@ step_line() {
 }
 
 
-@test "given AGENTS.md, when reading the Light track, then a Light change that breaks a pinning test is fixed by the Orchestrator in the same task" {
-  line=$(grep -i 'light' "$REAL_ROOT/AGENTS.md" | grep -i 'test' | grep -i 'same task' | head -n 1)
+@test "given the feature-workflow skill, when reading the Light track, then a Light change that breaks a pinning test is fixed by the Orchestrator in the same task" {
+  line=$(grep -i 'light' "$REAL_ROOT/.agents/skills/feature-workflow/SKILL.md" | grep -i 'test' | grep -i 'same task' | head -n 1)
   [ -n "$line" ]
   [[ "${line,,}" == *"orchestrator"* ]]
 }
@@ -561,9 +561,9 @@ step_line() {
   [ -z "$output" ]
 }
 
-@test "given AGENTS.md, when a task mixes tracks or the track is unclear, then it is Full" {
-  grep -qi 'touches anything on the Full list is Full' "$REAL_ROOT/AGENTS.md"
-  grep -qi 'when unsure, choose Full' "$REAL_ROOT/AGENTS.md"
+@test "given the feature-workflow skill, when a task mixes tracks or the track is unclear, then it is Full" {
+  grep -qi 'touches anything on the Full list is Full' "$REAL_ROOT/.agents/skills/feature-workflow/SKILL.md"
+  grep -qi 'when unsure, choose Full' "$REAL_ROOT/.agents/skills/feature-workflow/SKILL.md"
   grep -qi 'when unsure, choose Full' "$REAL_ROOT/.agents/skills/write-plan/SKILL.md"
 }
 
@@ -574,8 +574,8 @@ step_line() {
 
 # --- handoffs and the Tool Caller
 
-@test "given AGENTS.md, when reading the handoff rule, then handoffs give file paths, the diff and the commands, never pasted file contents" {
-  line=$(grep -m1 '^- Every handoff' "$REAL_ROOT/AGENTS.md")
+@test "given the feature-workflow skill, when reading the handoff rule, then handoffs give file paths, the diff and the commands, never pasted file contents" {
+  line=$(grep -m1 '^- Every handoff' "$REAL_ROOT/.agents/skills/feature-workflow/SKILL.md")
   [ -n "$line" ]
   [[ "$line" == *"stack and exact commands"* ]]
   [[ "$line" == *"file paths"* ]]
@@ -683,4 +683,24 @@ assert "\"$CLAUDE_PROJECT_DIR\"/scripts/install-hooks.sh" in start, start'
 @test "given README.md, when looking for the opt-in, then a line says to set CHECK_ON_STOP=1 under env in .claude/settings.local.json" {
   line=$(grep 'CHECK_ON_STOP=1' "$REAL_ROOT/README.md" | grep 'settings.local.json' | grep -m1 '"env"' || true)
   [ -n "$line" ]
+}
+
+# --- lean instructions --------------------------------------------------------
+
+@test "given AGENTS.md, when reading it, then it stays short and the workflow lives in the feature-workflow skill" {
+  [ "$(wc -l < "$REAL_ROOT/AGENTS.md")" -le 80 ]
+  grep -q '^## Commands' "$REAL_ROOT/AGENTS.md"
+  grep -q 'follow the `feature-workflow` skill' "$REAL_ROOT/AGENTS.md"
+  run ! grep -qE '^[0-9]+\. \*\*' "$REAL_ROOT/AGENTS.md"
+  [ -f "$REAL_ROOT/.claude/skills/feature-workflow/SKILL.md" ]
+}
+
+@test "given AGENTS.md, when reading it, then it gives the Goal, Context, Constraints and Done when prompt pattern" {
+  line=$(grep -m1 'Goal, Context' "$REAL_ROOT/AGENTS.md")
+  [[ "$line" == *"Constraints"* ]]
+  [[ "$line" == *"Done when"* ]]
+}
+
+@test "given the instruction sources, when searching for booster words, then there are none" {
+  run ! grep -nE '\bNever\b|NEVER|IMPORTANT|\bMUST\b|CRITICAL|ALWAYS' "$REAL_ROOT/AGENTS.md" "$REAL_ROOT"/.claude/agents/*.md "$REAL_ROOT"/.agents/skills/*/SKILL.md
 }

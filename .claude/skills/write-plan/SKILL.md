@@ -24,7 +24,7 @@ Present the plan in this structure, then wait for the user to approve it or ask 
 | 1 | ... | Full |
 | 2 | ... | Light |
 
-`Full` = tests first, then the implementation (Tester only for complex test design); `Light` = direct edit, no tests written (see AGENTS.md). A task that touches any Full item is Full; when unsure, choose Full.
+`Full` = tests first, then the implementation (Tester only for complex test design); `Light` = direct edit, no tests written (see the `feature-workflow` skill). A task that touches any Full item is Full; when unsure, choose Full.
 
 **Done when:** Checkable criteria for the whole plan; the Reviewer checks them in the branch review.
 - ...

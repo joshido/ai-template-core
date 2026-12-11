@@ -46,9 +46,9 @@ A project-agnostic four-agent AI development workflow for Claude Code, Antigravi
 1. Copy all files into the root of your new repository.
 2. Enable the git hooks once per clone: `scripts/install-hooks.sh`. Claude Code, Antigravity CLI, and Copilot's cloud agent and CLI run it at session start (Copilot's hook is bash-only, so on Windows run the script yourself). It never overwrites an existing `core.hooksPath` or custom hooks; if you have them, it tells you to call `.githooks/pre-commit`, `.githooks/pre-push` and `.githooks/commit-msg` from your own hooks.
 3. Replace the `<!-- CUSTOMIZE -->` section in `AGENTS.md` with a description of your project, then commit.
-4. The `test/` folder and `checks.yml` test this template itself (its README, plugin list and settings). Replace them with your own tests and CI, or delete both, before you edit those files or delete this README. Otherwise CI fails.
+4. The `test/` folder, `checks.yml`, `scripts/check.sh` and the `bats-tests` rule (`.claude/rules/bats-tests.md`) are for this template itself (its README, plugin list and settings). Before you edit those files or delete this README, replace `test/` and the commands in `scripts/check.sh` and in the `## Commands` section of `AGENTS.md` with your own, and replace or delete the rule. Otherwise CI, and the Stop hook if you turn it on, fail.
 5. Empty `.ai/lessons-learned.md` below its header: the entries there are this template's own lessons.
-6. Add your permissions and preferences to `.claude/settings.json`. Claude Code installs the listed plugins after you trust the folder.
+6. Add your permissions to `.claude/settings.json` (Claude Code installs the listed plugins after you trust the folder) and `.codex/config.toml`, and your review standards to `code_review.md`. Personal preferences go in the files listed under Customization; set `CHECK_ON_STOP=1` there if you want Claude Code to run the checks before it stops.
 7. Delete this README or replace it with your project README.
 
 ## Customization
@@ -72,6 +72,14 @@ A project-agnostic four-agent AI development workflow for Claude Code, Antigravi
 
 Delete `GEMINI.md` and the `.gemini/` folder, replace `CLAUDE.md` with the import-only version (it only imports `@AGENTS.md`), and rename `gemini-model:` to `antigravity-model:` in `.claude/agents/`. Delete the old plan template in `.ai/` (now the `write-plan` skill) and the old `.github/ISSUE_TEMPLATE/bug_report.md` and `feature_request.md` (now the `bug.yml` and `feature.yml` forms). Then run `scripts/sync-agent-files.sh` to create `.codex/agents/` and `.claude/skills/`.
 
+From a copy without the `feature-workflow` skill:
+
+1. Copy `scripts/check.sh`, `scripts/stop-check.sh`, `.githooks/pre-push`, `code_review.md`, `.codex/config.toml`, `.claude/rules/` and `.agents/skills/feature-workflow/`.
+2. Replace `AGENTS.md` with the new short version and move your project's own sections into it. The workflow now lives in the `feature-workflow` skill, so an old `AGENTS.md` would carry a second, outdated workflow.
+3. Update `.claude/agents/`, `.agents/skills/`, `.github/pull_request_template.md` and `.github/workflows/checks.yml` (it now runs `scripts/check.sh`).
+4. In `.claude/settings.json`, add the `Stop` hook, the `Bash(scripts/check.sh)` allow and the `Edit(/.agents/rules/**)` deny. In `.gitignore`, add `!.codex/config.toml` after `.codex/*`, or the config is silently ignored.
+5. Run `scripts/sync-agent-files.sh` to create `.agents/rules/` and the new skill copy.
+
 ## AI Tool Support
 
 | Tool | Reads |
@@ -79,7 +87,7 @@ Delete `GEMINI.md` and the `.gemini/` folder, replace `CLAUDE.md` with the impor
 | Claude Code | `CLAUDE.md` + `.claude/agents/` + `.claude/rules/` + `.claude/skills/` + `.claude/settings.json` |
 | Antigravity CLI | `AGENTS.md` + `.agents/agents/` + `.agents/rules/` + `.agents/skills/` + `.agents/hooks.json` |
 | GitHub Copilot | `AGENTS.md` + `.github/agents/` + `.agents/skills/` + `.github/hooks/` |
-| OpenAI Codex | `AGENTS.md` + `.codex/agents/` + `.agents/skills/` |
+| OpenAI Codex | `AGENTS.md` + `.codex/agents/` + `.codex/config.toml` + `.agents/skills/` + `code_review.md` (for `/review`) |
 
 ## Workflow Overview
 

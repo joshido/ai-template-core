@@ -1,7 +1,6 @@
 #!/bin/sh
-# Generate tool-specific copies of the shared agent context:
-#   AGENTS.md           -> GEMINI.md
-#   .claude/agents/*.md -> .gemini/agents/*.md, .github/agents/*.agent.md
+# Generate tool-specific copies of the Claude Code subagents:
+#   .claude/agents/*.md -> .agents/agents/*.md (Antigravity CLI), .github/agents/*.agent.md (Copilot)
 # Usage: sync-agent-files.sh [--check | --staged]
 #   --check   exit 1 if a generated file is missing, stale or out of date (for CI)
 #   --staged  read sources from the index and stage the results (for the pre-commit hook)
@@ -13,6 +12,8 @@ root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 script=scripts/sync-agent-files.sh
 out=$(mktemp -d)
 scratch=$(mktemp -d)
+warn="$scratch/warn"
+mkdir "$warn"
 trap 'rm -rf "$out" "$scratch"' EXIT
 
 # Print a source file from the index (--staged) or the working tree.
@@ -33,17 +34,16 @@ agent_sources() {
 
 # Convert a Claude Code subagent (stdin) to another tool's format.
 # Keeps name, description and tools (mapped to the target's tool names).
-# The model comes from gemini-model: or copilot-model: in the source; Claude's
+# The model comes from antigravity-model: or copilot-model: in the source; Claude's
 # own model: is dropped. Without one, the target uses its default model.
-convert_agent() { # $1 = gemini | copilot, $2 = source path
+convert_agent() { # $1 = antigravity | copilot, $2 = source path
   awk -v fmt="$1" -v source="$2" -v script="$script" '
     function trim(s) { gsub(/^[ \t"]+|[ \t"]+$/, "", s); return s }
     BEGIN {
-      if (fmt == "gemini") {
-        map["Bash"] = "run_shell_command"; map["Read"] = "read_file"
-        map["Write"] = "write_file"; map["Edit"] = "replace"
-        map["Glob"] = "glob"; map["Grep"] = "grep_search"
-        map["WebSearch"] = "google_web_search"; map["WebFetch"] = "web_fetch"
+      if (fmt == "antigravity") {
+        map["Bash"] = "run_command"; map["Read"] = "read_file"
+        map["Write"] = "write_file"; map["Edit"] = "edit_file"
+        map["WebSearch"] = "search_web"
       } else {
         map["Bash"] = "execute"; map["Read"] = "read"
         map["Write"] = "edit"; map["Edit"] = "edit"
@@ -56,6 +56,7 @@ convert_agent() { # $1 = gemini | copilot, $2 = source path
         print "---"
         for (i = 1; i <= n; i++) print keep[i]
         if (model != "") print "model: " model
+        if (!hastools && fmt == "antigravity") tools = "Bash, Read, Write, Edit, WebSearch"
         if (tools != "") {
           count = split(tools, list, ",")
           line = ""
@@ -63,10 +64,10 @@ convert_agent() { # $1 = gemini | copilot, $2 = source path
             t = trim(list[i])
             if (!(t in map)) { printf "%s: no %s equivalent for tool %s, skipped\n", source, fmt, t > "/dev/stderr"; continue }
             if (seen[map[t]]++) continue
-            if (fmt == "gemini") line = line "\n  - " map[t]
+            if (fmt == "antigravity") line = line "\n  - " map[t]
             else line = line (line == "" ? "" : ", ") "\"" map[t] "\""
           }
-          if (fmt == "gemini") print "tools:" line
+          if (fmt == "antigravity") { if (line != "") print "tools:" line }
           else print "tools: [" line "]"
         }
         print "---"
@@ -77,7 +78,7 @@ convert_agent() { # $1 = gemini | copilot, $2 = source path
     }
     fm == 1 {
       if ($0 ~ /^(name|description):/) keep[++n] = $0
-      else if ($0 ~ /^tools:/) tools = substr($0, 7)
+      else if ($0 ~ /^tools:/) { tools = substr($0, 7); hastools = 1 }
       else if ($0 ~ "^" fmt "-model:") { model = $0; sub(/^[a-z]+-model:[ \t]*/, "", model) }
       next
     }
@@ -85,26 +86,46 @@ convert_agent() { # $1 = gemini | copilot, $2 = source path
   '
 }
 
-# Build every generated file in $out.
-{
-  echo "<!-- Generated from AGENTS.md by $script. Edit AGENTS.md instead. -->"
-  echo
-  src AGENTS.md
-} > "$out/GEMINI.md"
+# Reject agents Antigravity would skip or leave without tools, before writing anything.
+invalid=0
+for a in $(agent_sources); do
+  m=$(src "$a" | awk '
+    /^---[ \t]*$/ { if (++fm == 2) exit; next }
+    fm == 1 && /^antigravity-model:/ { sub(/^antigravity-model:/, ""); gsub(/^[ \t"]+|[ \t"]+$/, ""); print; exit }')
+  case $m in
+    ""|inherit|flash|pro) ;;
+    *) echo "$a: antigravity-model must be inherit, flash or pro" >&2; invalid=1 ;;
+  esac
+  # A tools: line with no Antigravity tool would give the agent no tools at all.
+  mappable=$(src "$a" | awk '
+    /^---[ \t]*$/ { if (++fm == 2) exit; next }
+    fm == 1 && /^tools:/ {
+      t = substr($0, 7); gsub(/[ \t"]/, "", t)
+      if (t == "") exit
+      n = split(t, list, ",")
+      for (i = 1; i <= n; i++) if (list[i] ~ /^(Bash|Read|Write|Edit|WebSearch)$/) ok = 1
+      print ok ? "yes" : "no"; exit
+    }')
+  if [ "$mappable" = no ]; then
+    echo "$a: none of its tools map to Antigravity; add a mappable tool (Bash, Read, Write, Edit, WebSearch)" >&2
+    invalid=1
+  fi
+done
+[ $invalid = 0 ] || exit 1
 
-mkdir -p "$out/.gemini/agents" "$out/.github/agents"
+# Build every generated file in $out.
+mkdir -p "$out/.agents/agents" "$out/.github/agents"
 for a in $(agent_sources); do
   name=${a##*/}
-  src "$a" | convert_agent gemini "$a" > "$out/.gemini/agents/$name"
-  src "$a" | convert_agent copilot "$a" > "$out/.github/agents/${name%.md}.agent.md"
+  src "$a" | convert_agent antigravity "$a" > "$out/.agents/agents/$name" 2> "$warn/.agents_agents_$name"
+  src "$a" | convert_agent copilot "$a" > "$out/.github/agents/${name%.md}.agent.md" 2> "$warn/.github_agents_${name%.md}.agent.md"
 done
 
 # The source a generated file is built from.
 source_of() {
   case $1 in
-    .gemini/agents/*) echo ".claude/agents/${1##*/}" ;;
+    .agents/agents/*) echo ".claude/agents/${1##*/}" ;;
     .github/agents/*) n=${1##*/}; echo ".claude/agents/${n%.agent.md}.md" ;;
-    *) echo AGENTS.md ;;
   esac
 }
 
@@ -145,11 +166,11 @@ generated=$(cd "$out" && find . -type f | sed 's|^\./||' | sort)
 # marker) are left alone. With --staged, agents only in the index count too.
 stale=$(
   {
-    for f in "$root"/.gemini/agents/*.md "$root"/.github/agents/*.agent.md; do
+    for f in "$root"/.agents/agents/*.md "$root"/.github/agents/*.agent.md; do
       if [ -e "$f" ]; then echo "${f#"$root"/}"; fi
     done
     if [ "$mode" = --staged ]; then
-      git -C "$root" ls-files -- '.gemini/agents/*.md' '.github/agents/*.agent.md'
+      git -C "$root" ls-files -- '.agents/agents/*.md' '.github/agents/*.agent.md'
     fi
   } | sort -u | while read -r f; do
     if [ ! -e "$out/$f" ] && has_marker "$f"; then echo "$f"; fi
@@ -190,6 +211,8 @@ for f in $generated; do
     mkdir -p "$(dirname "$root/$f")"
     cp "$out/$f" "$root/$f"
     echo "Updated $f"
+    # Conversion warnings are only worth showing when the file is rewritten.
+    cat "$warn/$(echo "$f" | tr / _)" >&2
   fi
   if [ "$mode" = --staged ]; then
     blob ":$f" "$scratch/index"

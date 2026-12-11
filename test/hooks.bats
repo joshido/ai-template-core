@@ -16,10 +16,10 @@ setup() {
   files=$(g show --name-only --format= HEAD)
   [[ "$files" == *"AGENTS.md"* ]]
   [[ "$files" != *"CLAUDE.md"* ]]
-  [[ "$files" == *"GEMINI.md"* ]]
-  [[ "$files" == *".gemini/agents/alpha.md"* ]]
+  [[ "$files" != *"GEMINI.md"* ]]
+  [[ "$files" != *".gemini"* ]]
+  [[ "$files" == *".agents/agents/alpha.md"* ]]
   [[ "$files" == *".github/agents/alpha.agent.md"* ]]
-  g show HEAD:GEMINI.md | grep -q 'New content'
   [ -z "$(g status --porcelain)" ]
 }
 
@@ -28,18 +28,18 @@ setup() {
   mv "$BATS_TEST_TMPDIR/beta.new" "$REPO/.claude/agents/beta.md"
   g add .claude/agents/beta.md
   g commit -q -m "feat(agents): edit beta"
-  g show HEAD:.gemini/agents/beta.md | grep -q '^description: Edited\.'
+  g show HEAD:.agents/agents/beta.md | grep -q '^description: Edited\.'
   g show HEAD:.github/agents/beta.agent.md | grep -q '^description: Edited\.'
 }
 
 @test "given a hand-edited generated file staged, when committing, then the commit is rejected" {
   make_synced_repo_hooks
-  echo "hand edit" >> "$REPO/GEMINI.md"
-  g add GEMINI.md
+  echo "hand edit" >> "$REPO/.agents/agents/alpha.md"
+  g add .agents/agents/alpha.md
   before=$(g rev-parse HEAD)
   run g commit -m "chore: sneaky"
   [ "$status" -ne 0 ]
-  [[ "$output" == *"GEMINI.md is generated from AGENTS.md and was edited by hand."* ]]
+  [[ "$output" == *".agents/agents/alpha.md is generated from .claude/agents/alpha.md and was edited by hand."* ]]
   [ "$(g rev-parse HEAD)" = "$before" ]
 }
 

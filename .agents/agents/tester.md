@@ -2,6 +2,12 @@
 name: tester
 description: Writes BDD tests (Given/When/Then) for one task before implementation. Use after a plan is approved, before the developer.
 model: pro
+tools:
+  - run_command
+  - read_file
+  - write_file
+  - edit_file
+  - search_web
 ---
 
 <!-- Generated from .claude/agents/tester.md by scripts/sync-agent-files.sh. Edit that file instead. -->

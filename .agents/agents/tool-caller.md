@@ -3,12 +3,9 @@ name: tool-caller
 description: Runs well-defined, high-output mechanical tool calls (test, lint and security runs, wide searches, doc lookups) and returns a compact result. No decisions.
 model: flash
 tools:
-  - run_shell_command
+  - run_command
   - read_file
-  - glob
-  - grep_search
-  - google_web_search
-  - web_fetch
+  - search_web
 ---
 
 <!-- Generated from .claude/agents/tool-caller.md by scripts/sync-agent-files.sh. Edit that file instead. -->

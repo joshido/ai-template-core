@@ -2,6 +2,12 @@
 name: developer
 description: Implements one task until the Tester's approved tests pass. Use after tests are approved, or to fix Reviewer findings.
 model: pro
+tools:
+  - run_command
+  - read_file
+  - write_file
+  - edit_file
+  - search_web
 ---
 
 <!-- Generated from .claude/agents/developer.md by scripts/sync-agent-files.sh. Edit that file instead. -->

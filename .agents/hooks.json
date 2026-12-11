@@ -1,0 +1,11 @@
+{
+  "install-git-hooks": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "./scripts/install-hooks.sh",
+        "timeout": 10
+      }
+    ]
+  }
+}

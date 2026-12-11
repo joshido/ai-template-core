@@ -148,3 +148,37 @@ make_remote() {
   [[ "$output" == *"fixup! feat: x"* ]]
   [ "$(git -C "$BATS_TEST_TMPDIR/remote.git" rev-parse feat/x)" = "$unknown" ]
 }
+
+# --- commit-msg ---------------------------------------------------------------
+
+@test "given hooks enabled, when committing with a non-conventional message, then commit-msg blocks it" {
+  printf 'x\n' > "$REPO/file.txt"
+  g add file.txt
+  before=$(g rev-parse HEAD)
+  run g commit -m "added some stuff"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"<type>(<scope>): <description>"* ]]
+  [ "$(g rev-parse HEAD)" = "$before" ]
+}
+
+@test "given hooks enabled, when committing with a conventional message, then commit-msg allows it" {
+  printf 'x\n' > "$REPO/file.txt"
+  g add file.txt
+  run g commit -m "feat(files): add file"
+  [ "$status" -eq 0 ]
+  [ "$(g log -1 --format=%s)" = "feat(files): add file" ]
+}
+
+@test "given hooks enabled, when committing with a fixup commit, then commit-msg allows it" {
+  printf 'x\n' > "$REPO/file.txt"
+  g add file.txt
+  run g commit -m "fixup! chore: initial sources"
+  [ "$status" -eq 0 ]
+}
+
+@test "given hooks enabled, when committing with an empty message allowed, then commit-msg does not block it" {
+  printf 'x\n' > "$REPO/file.txt"
+  g add file.txt
+  run g commit --allow-empty-message -m ''
+  [ "$status" -eq 0 ]
+}

@@ -19,3 +19,8 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: scripts/check-no-fixups.sh "$BASE..$HEAD"
+      - name: Conventional Commits subjects
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: scripts/check-commit-messages.sh "$BASE..$HEAD"

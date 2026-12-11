@@ -55,7 +55,10 @@ install() {
   [ "$status" -eq 0 ]
   [ -z "$output" ]
   [[ "$stderr" == *"core.hooksPath is already 'other-hooks'."* ]]
-  [[ "$stderr" == *".githooks/pre-commit and .githooks/pre-push"* ]]
+  [[ "$stderr" == *"To keep agent files in sync, block fixup pushes and enforce Conventional Commits"* ]]
+  [[ "$stderr" == *".githooks/pre-commit"* ]]
+  [[ "$stderr" == *".githooks/pre-push"* ]]
+  [[ "$stderr" == *".githooks/commit-msg"* ]]
   [ "$(g config --get core.hooksPath)" = "other-hooks" ]
 }
 
@@ -66,6 +69,8 @@ install() {
   [ "$status" -eq 0 ]
   [ -z "$output" ]
   [[ "$stderr" == *"Custom hooks found in "*"/.git/hooks."* ]]
+  [[ "$stderr" == *"To keep agent files in sync, block fixup pushes and enforce Conventional Commits"* ]]
+  [[ "$stderr" == *".githooks/commit-msg"* ]]
   [ -z "$(g config --get core.hooksPath || true)" ]
   [ -f "$REPO/.git/hooks/pre-commit" ]
 }

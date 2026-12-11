@@ -131,3 +131,19 @@ bad_permissions() {
   grep -Eq 'directory:[[:space:]]*"/"' "$DEPENDABOT"
   grep -Eq 'interval:[[:space:]]*"?weekly"?[[:space:]]*$' "$DEPENDABOT"
 }
+
+@test "given dependabot.yml, when Dependabot builds a commit subject, then it passes the Conventional Commits check" {
+  [ -f "$DEPENDABOT" ]
+  prefix=$(sed -n 's/^[[:space:]]*prefix:[[:space:]]*"\{0,1\}\([^"[:space:]]*\)"\{0,1\}[[:space:]]*$/\1/p' "$DEPENDABOT")
+  [ -n "$prefix" ]
+  scope=
+  grep -Eq '^[[:space:]]*include:[[:space:]]*"?scope"?[[:space:]]*$' "$DEPENDABOT" && scope='(deps)'
+  printf '%s%s: bump actions/checkout from 6 to 7\n' "$prefix" "$scope" > "$BATS_TEST_TMPDIR/msg"
+  run "$REAL_ROOT/scripts/check-commit-messages.sh" --file "$BATS_TEST_TMPDIR/msg"
+  [ "$status" -eq 0 ]
+}
+
+@test "given commits.yml, when reading it, then it runs check-commit-messages.sh on the PR range" {
+  [ -f "$WF_DIR/commits.yml" ]
+  grep -Eq 'scripts/check-commit-messages\.sh[[:space:]]+"\$BASE\.\.\$HEAD"' "$WF_DIR/commits.yml"
+}

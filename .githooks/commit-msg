@@ -1,0 +1,3 @@
+#!/bin/sh
+# Require a Conventional Commits subject.
+exec "$(git rev-parse --show-toplevel)/scripts/check-commit-messages.sh" --file "$1"

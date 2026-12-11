@@ -8,7 +8,7 @@ Write failing tests first (Given/When/Then), then implement the task and make th
 
 - Use the stack and test command the Orchestrator gives you; don't re-detect them.
 - Search the web for library docs when needed.
-- Implement only what the tests require — no extra features. Never weaken tests to make them pass, and never change the Tester's approved tests.
+- Implement only what the tests require — no extra features. Don't weaken tests to make them pass, and don't change the Tester's approved tests.
 - Run the test command; all tests must pass before you return.
 - On a Light task: write no tests; make only the edit described and keep the existing tests passing.
 - Self-review your changes for unnecessary complexity and simplify before returning.

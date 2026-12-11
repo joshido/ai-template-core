@@ -970,3 +970,145 @@ Final line.'
   run grep -Eq '^[ 	]+$' "$REPO/.codex/agents/gamma.toml"
   [ "$status" -ne 0 ]
 }
+
+# --- disallowedTools --------------------------------------------------------
+
+# Write a fixture agent "delta" with the given extra frontmatter lines.
+write_delta() { # $@ = frontmatter lines
+  { printf -- '---\nname: delta\ndescription: Fourth fixture agent.\n'
+    for l in "$@"; do printf '%s\n' "$l"; done
+    printf -- '---\n\nDelta body.\n'; } > "$REPO/.claude/agents/delta.md"
+}
+
+# Print the Antigravity tool names of an agent, one per line.
+ag_tools() { # $1 = agent name
+  sed -n '/^tools:/,/^---$/p' "$REPO/.agents/agents/$1.md" | sed '1d;$d' | sed 's/^  - //'
+}
+
+@test "given no tools line and disallowedTools, when converting to Antigravity, then the full list minus the mapped entries remains in order" {
+  write_delta 'disallowedTools: Write, Edit, NotebookEdit'
+  sync_run
+  [ "$status" -eq 0 ]
+  [ "$(ag_tools delta)" = "$(printf 'run_command\nread_file\nsearch_web')" ]
+}
+
+@test "given a tools line and disallowedTools, when converting to Antigravity, then the mapped tools minus the disallowed remain" {
+  write_delta 'tools: Bash, Read, Write, Edit' 'disallowedTools: Edit'
+  sync_run
+  [ "$status" -eq 0 ]
+  [ "$(ag_tools delta)" = "$(printf 'run_command\nread_file\nwrite_file')" ]
+}
+
+@test "given no tools line and disallowedTools, when converting to Copilot, then it emits the full alias list minus the mapped disallowed aliases" {
+  write_delta 'disallowedTools: Write, Edit, NotebookEdit'
+  sync_run
+  [ "$status" -eq 0 ]
+  grep -Fxq 'tools: ["execute", "read", "search", "agent", "web", "todo", "github/*"]' "$REPO/.github/agents/delta.agent.md"
+}
+
+@test "given disallowedTools Bash, Glob, Task and TodoWrite and no tools line, when converting to Copilot, then execute, search, agent and todo are removed" {
+  write_delta 'disallowedTools: Bash, Glob, Task, TodoWrite'
+  sync_run
+  [ "$status" -eq 0 ]
+  grep -Fxq 'tools: ["read", "edit", "web", "github/*"]' "$REPO/.github/agents/delta.agent.md"
+}
+
+@test "given disallowedTools Grep, WebSearch and Read and no tools line, when converting to Copilot, then search, web and read are removed" {
+  write_delta 'disallowedTools: Grep, WebSearch, Read'
+  sync_run
+  [ "$status" -eq 0 ]
+  grep -Fxq 'tools: ["execute", "edit", "agent", "todo", "github/*"]' "$REPO/.github/agents/delta.agent.md"
+}
+
+@test "given a tools line and disallowedTools, when converting to Copilot, then the mapped tools minus the disallowed are emitted with no extra aliases" {
+  write_delta 'tools: Bash, Read, Write, Edit, Grep' 'disallowedTools: Write, Edit'
+  sync_run
+  [ "$status" -eq 0 ]
+  grep -Fxq 'tools: ["execute", "read", "search"]' "$REPO/.github/agents/delta.agent.md"
+}
+
+@test "given no disallowedTools, when converting, then the Copilot tools line is unchanged and the Antigravity list is the full list" {
+  sync_run
+  [ "$status" -eq 0 ]
+  run ! grep -q '^tools:' "$REPO/.github/agents/beta.agent.md"
+  grep -Fxq 'tools: ["execute", "read", "edit", "search"]' "$REPO/.github/agents/alpha.agent.md"
+  [ "$(ag_tools beta)" = "$(printf 'run_command\nread_file\nwrite_file\nedit_file\nsearch_web')" ]
+}
+
+@test "given a disallowedTools entry with no equivalent in a target, when converting, then it removes nothing there and warns about nothing" {
+  write_delta 'disallowedTools: WebFetch'
+  sync_run
+  [ "$status" -eq 0 ]
+  [[ "$stderr" != *"delta"* ]]
+  [ "$(ag_tools delta)" = "$(printf 'run_command\nread_file\nwrite_file\nedit_file\nsearch_web')" ]
+  grep -Fxq 'tools: ["execute", "read", "edit", "search", "agent", "todo", "github/*"]' "$REPO/.github/agents/delta.agent.md"
+}
+
+@test "given disallowedTools, when converting to Codex, then it is ignored and the line appears in no generated file" {
+  write_delta 'codex-sandbox: read-only' 'disallowedTools: Write, Edit'
+  sync_run
+  [ "$status" -eq 0 ]
+  grep -Fxq 'sandbox_mode = "read-only"' "$REPO/.codex/agents/delta.toml"
+  grep -Fxq 'Delta body.' "$REPO/.codex/agents/delta.toml"
+  for f in .agents/agents/delta.md .github/agents/delta.agent.md .codex/agents/delta.toml; do
+    [ -f "$REPO/$f" ]
+    run ! grep -q 'disallowedTools' "$REPO/$f"
+  done
+}
+
+@test "given disallowedTools that removes every Antigravity tool, when syncing, then it fails naming the source and target and writes nothing" {
+  write_delta 'tools: Bash, Glob' 'disallowedTools: Bash'
+  sync_run
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/agents/delta.md: disallowedTools removes every tool for antigravity"* ]]
+  [ -z "$output" ]
+  [ ! -e "$REPO/.agents" ]
+  [ ! -e "$REPO/.github" ]
+  [ ! -e "$REPO/.codex" ]
+}
+
+@test "given disallowedTools that removes every tool, when running --check, then it fails with the same message and writes nothing" {
+  write_delta 'tools: Write' 'disallowedTools: Write, Edit'
+  sync_run --check
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/agents/delta.md: disallowedTools removes every tool for antigravity"* ]]
+  [ ! -e "$REPO/.agents" ]
+}
+
+@test "given disallowedTools that removes every tool, when running --staged, then it fails with the same message and writes nothing" {
+  write_delta 'tools: Write' 'disallowedTools: Write'
+  g add -A
+  sync_run --staged
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/agents/delta.md: disallowedTools removes every tool for antigravity"* ]]
+  [ ! -e "$REPO/.agents" ]
+}
+
+# --- malformed disallowedTools ----------------------------------------------
+
+@test "given a malformed disallowedTools value, when syncing, then it fails with the list message and writes nothing" {
+  msg=".claude/agents/delta.md: disallowedTools must be a comma-separated list of tool names"
+  for v in '[Write, Edit, NotebookEdit]' "'Write', 'Edit'" '' 'Write,, Edit'; do
+    write_delta "disallowedTools: $v"
+    sync_run
+    [ "$status" -eq 1 ]
+    [[ "$stderr" == *"$msg"* ]]
+    [ ! -e "$REPO/.agents" ]
+    [ ! -e "$REPO/.codex" ]
+  done
+}
+
+@test "given a multi-line YAML list for disallowedTools, when running --check, then it fails with the list message" {
+  write_delta 'disallowedTools:' '  - Write' '  - Edit'
+  sync_run --check
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/agents/delta.md: disallowedTools must be a comma-separated list of tool names"* ]]
+}
+
+@test "given lower-case disallowedTools names, when converting, then the mapped tools are removed in both outputs" {
+  write_delta 'disallowedTools: write, edit'
+  sync_run
+  [ "$status" -eq 0 ]
+  [ "$(ag_tools delta)" = "$(printf 'run_command\nread_file\nsearch_web')" ]
+  grep -Fxq 'tools: ["execute", "read", "search", "agent", "web", "todo", "github/*"]' "$REPO/.github/agents/delta.agent.md"
+}

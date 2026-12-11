@@ -5,8 +5,6 @@ model: pro
 tools:
   - run_command
   - read_file
-  - write_file
-  - edit_file
   - search_web
 ---
 

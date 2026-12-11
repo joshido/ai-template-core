@@ -128,3 +128,24 @@ assert d["developer_instructions"].strip()
 PY
   done
 }
+
+# --- disallowedTools --------------------------------------------------------
+
+@test "given the reviewer source, when reading it, then it disallows Write, Edit and NotebookEdit" {
+  grep -Fxq 'disallowedTools: Write, Edit, NotebookEdit' "$REAL_ROOT/.claude/agents/reviewer.md"
+}
+
+@test "given the generated Antigravity reviewer, when reading its tools, then they are exactly run_command, read_file and search_web" {
+  tools=$(sed -n '/^tools:/,/^---$/p' "$REAL_ROOT/.agents/agents/reviewer.md" | sed '1d;$d' | sed 's/^  - //')
+  [ "$tools" = "$(printf 'run_command\nread_file\nsearch_web')" ]
+}
+
+@test "given the generated Copilot reviewer, when reading its tools line, then it is the full alias list without edit" {
+  grep -Fxq 'tools: ["execute", "read", "search", "agent", "web", "todo", "github/*"]' "$REAL_ROOT/.github/agents/reviewer.agent.md"
+}
+
+@test "given README.md, when reading the Customization section, then it mentions disallowedTools" {
+  sec=$(awk '/^## /{in_s = ($0 == "## Customization")} in_s' "$REAL_ROOT/README.md")
+  [ -n "$sec" ]
+  [[ "$sec" == *"disallowedTools"* ]]
+}

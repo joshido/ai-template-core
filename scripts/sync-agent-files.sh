@@ -1,6 +1,7 @@
 #!/bin/sh
 # Generate tool-specific copies of the Claude Code subagents:
-#   .claude/agents/*.md -> .agents/agents/*.md (Antigravity CLI), .github/agents/*.agent.md (Copilot)
+#   .claude/agents/*.md -> .agents/agents/*.md (Antigravity CLI), .github/agents/*.agent.md (Copilot),
+#                          .codex/agents/*.toml (Codex)
 # Usage: sync-agent-files.sh [--check | --staged]
 #   --check   exit 1 if a generated file is missing, stale or out of date (for CI)
 #   --staged  read sources from the index and stage the results (for the pre-commit hook)
@@ -18,7 +19,7 @@ trap 'rm -rf "$out" "$scratch"' EXIT
 
 # Print a source file from the index (--staged) or the working tree.
 src() {
-  if [ "$mode" = --staged ]; then git -C "$root" show ":$1"; else cat "$root/$1"; fi
+  if [ "$mode" = --staged ]; then git -C "$root" show ":$1"; else cat "$root/$1"; fi | sed "s/$(printf '\r')\$//"
 }
 
 # List agent sources, relative to the repo root.
@@ -86,6 +87,38 @@ convert_agent() { # $1 = antigravity | copilot, $2 = source path
   '
 }
 
+# Convert a Claude Code subagent (stdin) to a Codex custom agent (TOML).
+# Keeps name, description and the body; codex-model: and codex-sandbox: become
+# model and sandbox_mode. Claude's own model: is dropped.
+convert_codex() { # $1 = source path
+  awk -v source="$1" -v script="$script" '
+    function trim(s) { gsub(/^[ \t"]+|[ \t"]+$/, "", s); return s }
+    function value(s) { sub(/^[a-z-]+:/, "", s); return trim(s) }
+    function esc(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); return s }
+    fm < 2 && /^---[ \t]*$/ {
+      if (++fm == 2) {
+        print "# Generated from " source " by " script ". Edit that file instead."
+        print "name = \"" esc(name) "\""
+        print "description = \"" esc(desc) "\""
+        if (model != "") print "model = \"" esc(model) "\""
+        if (sandbox != "") print "sandbox_mode = \"" esc(sandbox) "\""
+        print "developer_instructions = \047\047\047"
+      }
+      next
+    }
+    fm == 1 {
+      if ($0 ~ /^name:/) name = value($0)
+      else if ($0 ~ /^description:/) desc = value($0)
+      else if ($0 ~ /^codex-model:/) model = value($0)
+      else if ($0 ~ /^codex-sandbox:/) sandbox = value($0)
+      next
+    }
+    fm == 2 && !started && $0 ~ /^[ \t]*$/ { next }
+    fm == 2 { started = 1; print }
+    END { print "\047\047\047" }
+  '
+}
+
 # Reject agents Antigravity would skip or leave without tools, before writing anything.
 invalid=0
 for a in $(agent_sources); do
@@ -96,6 +129,39 @@ for a in $(agent_sources); do
     ""|inherit|flash|pro) ;;
     *) echo "$a: antigravity-model must be inherit, flash or pro" >&2; invalid=1 ;;
   esac
+  # Codex only accepts these sandbox modes, and its TOML string cannot hold '''.
+  sandbox=$(src "$a" | awk '
+    /^---[ \t]*$/ { if (++fm == 2) exit; next }
+    fm == 1 && /^codex-sandbox:/ { sub(/^codex-sandbox:/, ""); gsub(/^[ \t"]+|[ \t"]+$/, ""); print; exit }')
+  case $sandbox in
+    ""|read-only|workspace-write|danger-full-access) ;;
+    *) echo "$a: codex-sandbox must be read-only, workspace-write or danger-full-access" >&2; invalid=1 ;;
+  esac
+  if src "$a" | awk '/^---[ \t]*$/ && fm < 2 { fm++; next } fm == 2 && index($0, "\047\047\047") { found = 1 } END { exit !found }'; then
+    echo "$a: body contains ''' which cannot be written to Codex TOML" >&2
+    invalid=1
+  fi
+  # Every agent needs a name, a description without control characters, and a body.
+  for problem in $(src "$a" | awk '
+    NR == 1 && !/^---[ \t]*$/ { print "frontmatter"; exit }
+    /^---[ \t]*$/ { if (++fm == 2) exit; next }
+    fm == 1 && /^name:/ { v = $0; sub(/^name:/, "", v); gsub(/^[ \t"]+|[ \t"]+$/, "", v); if (v != "") hasname = 1 }
+    fm == 1 && /^description:/ {
+      v = $0; sub(/^description:/, "", v); gsub(/^[ \t"]+|[ \t"]+$/, "", v)
+      if (v != "") hasdesc = 1
+      gsub(/\t/, "", v); if (v ~ /[[:cntrl:]]/) print "control"
+    }
+    END { if (fm < 2 || !hasname || !hasdesc) print "frontmatter" }' | sort -u); do
+    case $problem in
+      frontmatter) echo "$a: frontmatter must set name and description" >&2 ;;
+      control) echo "$a: description contains control characters" >&2 ;;
+    esac
+    invalid=1
+  done
+  if ! src "$a" | awk '/^---[ \t]*$/ && fm < 2 { fm++; next } fm == 2 && $0 !~ /^[ \t]*$/ { found = 1 } END { exit !found }'; then
+    echo "$a: body is empty" >&2
+    invalid=1
+  fi
   # A tools: line with no Antigravity tool would give the agent no tools at all.
   mappable=$(src "$a" | awk '
     /^---[ \t]*$/ { if (++fm == 2) exit; next }
@@ -114,11 +180,12 @@ done
 [ $invalid = 0 ] || exit 1
 
 # Build every generated file in $out.
-mkdir -p "$out/.agents/agents" "$out/.github/agents"
+mkdir -p "$out/.agents/agents" "$out/.github/agents" "$out/.codex/agents"
 for a in $(agent_sources); do
   name=${a##*/}
   src "$a" | convert_agent antigravity "$a" > "$out/.agents/agents/$name" 2> "$warn/.agents_agents_$name"
   src "$a" | convert_agent copilot "$a" > "$out/.github/agents/${name%.md}.agent.md" 2> "$warn/.github_agents_${name%.md}.agent.md"
+  src "$a" | convert_codex "$a" > "$out/.codex/agents/${name%.md}.toml" 2> "$warn/.codex_agents_${name%.md}.toml"
 done
 
 # The source a generated file is built from.
@@ -126,6 +193,7 @@ source_of() {
   case $1 in
     .agents/agents/*) echo ".claude/agents/${1##*/}" ;;
     .github/agents/*) n=${1##*/}; echo ".claude/agents/${n%.agent.md}.md" ;;
+    .codex/agents/*) n=${1##*/}; echo ".claude/agents/${n%.toml}.md" ;;
   esac
 }
 
@@ -153,11 +221,10 @@ hand_edited() {
 # True if a file carries the generated-file marker (working tree copy, or the
 # index copy when the working tree copy is gone).
 has_marker() {
-  if [ -e "$root/$1" ]; then
-    grep -q "^<!-- Generated from .* by $script" "$root/$1"
-  else
-    git -C "$root" show ":$1" 2>/dev/null | grep -q "^<!-- Generated from .* by $script"
-  fi
+  if [ -e "$root/$1" ]; then cat "$root/$1"; else git -C "$root" show ":$1" 2>/dev/null || true; fi | case $1 in
+    *.toml) head -n 1 | grep -q "^# Generated from .* by $script" ;;
+    *) grep -q "^<!-- Generated from .* by $script" ;;
+  esac
 }
 
 generated=$(cd "$out" && find . -type f | sed 's|^\./||' | sort)
@@ -166,11 +233,11 @@ generated=$(cd "$out" && find . -type f | sed 's|^\./||' | sort)
 # marker) are left alone. With --staged, agents only in the index count too.
 stale=$(
   {
-    for f in "$root"/.agents/agents/*.md "$root"/.github/agents/*.agent.md; do
+    for f in "$root"/.agents/agents/*.md "$root"/.github/agents/*.agent.md "$root"/.codex/agents/*.toml; do
       if [ -e "$f" ]; then echo "${f#"$root"/}"; fi
     done
     if [ "$mode" = --staged ]; then
-      git -C "$root" ls-files -- '.agents/agents/*.md' '.github/agents/*.agent.md'
+      git -C "$root" ls-files -- '.agents/agents/*.md' '.github/agents/*.agent.md' '.codex/agents/*.toml'
     fi
   } | sort -u | while read -r f; do
     if [ ! -e "$out/$f" ] && has_marker "$f"; then echo "$f"; fi

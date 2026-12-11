@@ -595,3 +595,254 @@ claude_fixture() {
   [ -z "$stderr" ]
   cmp "$REPO/CLAUDE.md" "$BATS_TEST_TMPDIR/claude.orig"
 }
+
+# --- Codex custom agents (.codex/agents/*.toml) ---------------------------
+
+codex_fixture() {
+  cat > "$REPO/.claude/agents/cdx.md" <<'AGENT'
+---
+name: cdx
+description: Say "hi" with a \ backslash.
+codex-model: gpt-test
+codex-sandbox: read-only
+---
+
+# Cdx
+
+Body line.
+
+---
+
+After a rule.
+AGENT
+}
+
+@test "given an agent with codex-model and codex-sandbox, when converting to Codex, then the TOML matches exactly with escaped description" {
+  codex_fixture
+  sync_run
+  [ "$status" -eq 0 ]
+  cat > "$BATS_TEST_TMPDIR/expected.toml" <<'EXPECTED'
+# Generated from .claude/agents/cdx.md by scripts/sync-agent-files.sh. Edit that file instead.
+name = "cdx"
+description = "Say \"hi\" with a \\ backslash."
+model = "gpt-test"
+sandbox_mode = "read-only"
+developer_instructions = '''
+# Cdx
+
+Body line.
+
+---
+
+After a rule.
+'''
+EXPECTED
+  diff "$BATS_TEST_TMPDIR/expected.toml" "$REPO/.codex/agents/cdx.toml"
+}
+
+@test "given an agent without codex fields, when converting to Codex, then only name, description and instructions are written" {
+  sync_run
+  [ "$status" -eq 0 ]
+  cat > "$BATS_TEST_TMPDIR/expected.toml" <<'EXPECTED'
+# Generated from .claude/agents/beta.md by scripts/sync-agent-files.sh. Edit that file instead.
+name = "beta"
+description = "Second fixture agent without tools or tool-specific models."
+developer_instructions = '''
+# Beta
+
+Beta body line.
+'''
+EXPECTED
+  diff "$BATS_TEST_TMPDIR/expected.toml" "$REPO/.codex/agents/beta.toml"
+}
+
+@test "given a quoted description in the source, when converting to Codex, then it is unquoted before escaping" {
+  printf -- '---\nname: q\ndescription: "Quoted one"\n---\n\nBody.\n' > "$REPO/.claude/agents/q.md"
+  sync_run
+  [ "$status" -eq 0 ]
+  grep -qx 'description = "Quoted one"' "$REPO/.codex/agents/q.toml"
+}
+
+@test "given an invalid codex-sandbox, when syncing, then it fails naming the source and writes nothing" {
+  printf -- '---\nname: bad\ndescription: Bad.\ncodex-sandbox: full\n---\n\nBody.\n' > "$REPO/.claude/agents/bad.md"
+  sync_run
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/agents/bad.md: codex-sandbox must be read-only, workspace-write or danger-full-access"* ]]
+  [ ! -e "$REPO/.codex" ]
+  [ ! -e "$REPO/.agents" ]
+  [ ! -e "$REPO/.github" ]
+}
+
+@test "given an invalid codex-sandbox, when running --check, then it fails with the same message" {
+  printf -- '---\nname: bad\ndescription: Bad.\ncodex-sandbox: Read-Only\n---\n\nBody.\n' > "$REPO/.claude/agents/bad.md"
+  sync_run --check
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/agents/bad.md: codex-sandbox must be read-only, workspace-write or danger-full-access"* ]]
+  [ ! -e "$REPO/.codex" ]
+}
+
+@test "given each valid codex-sandbox value, when converting, then it is copied as sandbox_mode" {
+  for m in read-only workspace-write danger-full-access; do
+    printf -- '---\nname: s-%s\ndescription: S.\ncodex-sandbox: %s\n---\n\nBody.\n' "$m" "$m" > "$REPO/.claude/agents/s-$m.md"
+  done
+  sync_run
+  [ "$status" -eq 0 ]
+  for m in read-only workspace-write danger-full-access; do
+    grep -qx "sandbox_mode = \"$m\"" "$REPO/.codex/agents/s-$m.toml"
+  done
+}
+
+@test "given a body containing triple single quotes, when syncing, then it fails and writes nothing" {
+  printf -- "---\nname: tq\ndescription: Tq.\n---\n\nBody with ''' inside.\n" > "$REPO/.claude/agents/tq.md"
+  sync_run
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/agents/tq.md: body contains ''' which cannot be written to Codex TOML"* ]]
+  [ ! -e "$REPO/.codex" ]
+  [ ! -e "$REPO/.agents" ]
+}
+
+@test "given a body containing triple single quotes, when running --check, then it fails the same way" {
+  printf -- "---\nname: tq\ndescription: Tq.\n---\n\nBody with ''' inside.\n" > "$REPO/.claude/agents/tq.md"
+  sync_run --check
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/agents/tq.md: body contains ''' which cannot be written to Codex TOML"* ]]
+}
+
+@test "given missing generated files, when running --check, then Codex files are reported out of date and not written" {
+  sync_run --check
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".codex/agents/alpha.toml is out of date. Run scripts/sync-agent-files.sh"* ]]
+  [ ! -e "$REPO/.codex" ]
+}
+
+@test "given a source edit, when running --check, then the stale Codex file is reported" {
+  sync_run
+  edit_desc alpha
+  sync_run --check
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".codex/agents/alpha.toml is out of date."* ]]
+  [[ "$stderr" != *"beta.toml"* ]]
+}
+
+@test "given a hand-edited Codex file, when syncing, then it refuses and keeps the edit" {
+  sync_run
+  g add -A && g commit -q -m gen
+  echo "# hand edit" >> "$REPO/.codex/agents/alpha.toml"
+  sync_run
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".codex/agents/alpha.toml is generated from .claude/agents/alpha.md and was edited by hand."* ]]
+  [[ "$stderr" == *"git checkout HEAD -- .codex/agents/alpha.toml"* ]]
+  grep -q "hand edit" "$REPO/.codex/agents/alpha.toml"
+}
+
+@test "given a generated agent whose source was deleted, when syncing, then its Codex file is removed too" {
+  sync_run
+  g add -A && g commit -q -m gen
+  rm "$REPO/.claude/agents/beta.md"
+  sync_run --check
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".codex/agents/beta.toml is stale (its source was removed). Run scripts/sync-agent-files.sh"* ]]
+  [ -e "$REPO/.codex/agents/beta.toml" ]
+  sync_run
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Removed .codex/agents/beta.toml"* ]]
+  [ ! -e "$REPO/.codex/agents/beta.toml" ]
+  [ -e "$REPO/.codex/agents/alpha.toml" ]
+}
+
+@test "given a stale Codex file with hand edits, when syncing, then it refuses and says its source was removed" {
+  sync_run
+  g add -A && g commit -q -m gen
+  rm "$REPO/.claude/agents/beta.md"
+  echo "# hand edit" >> "$REPO/.codex/agents/beta.toml"
+  sync_run
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".codex/agents/beta.toml was generated from .claude/agents/beta.md, which was removed, and has hand edits."* ]]
+  [ -e "$REPO/.codex/agents/beta.toml" ]
+}
+
+@test "given a hand-written Codex file without the marker, when syncing, then it is left alone" {
+  sync_run
+  mkdir -p "$REPO/.codex/agents"
+  printf 'name = "mine"\ndescription = "Mine."\ndeveloper_instructions = """Mine."""\n' > "$REPO/.codex/agents/mine.toml"
+  sync_run
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [ -e "$REPO/.codex/agents/mine.toml" ]
+  sync_run --check
+  [ "$status" -eq 0 ]
+}
+
+@test "given no generated files yet, when syncing with --staged, then Codex files are added to the index" {
+  sync_run --staged
+  [ "$status" -eq 0 ]
+  g ls-files --error-unmatch .codex/agents/alpha.toml .codex/agents/beta.toml
+}
+
+@test "given a stale agent removed with --staged, when syncing, then its Codex file leaves the index" {
+  sync_run --staged
+  g commit -q -m gen
+  g rm -q .claude/agents/beta.md
+  sync_run --staged
+  [ "$status" -eq 0 ]
+  [ ! -e "$REPO/.codex/agents/beta.toml" ]
+  run g ls-files .codex
+  [[ "$output" != *beta* ]]
+  [[ "$output" == *alpha.toml* ]]
+}
+
+# --- validation and marker hardening ----------------------------------------
+
+@test "given a hand-written agent whose first line looks like a TOML marker, when syncing, then it is left alone" {
+  sync_run
+  printf '# Generated from y by scripts/sync-agent-files.sh\nMine.\n' > "$REPO/.agents/agents/x.md"
+  g add -A
+  g commit -q -m "add hand-written agent"
+  sync_run
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"x.md"* ]]
+  [ -e "$REPO/.agents/agents/x.md" ]
+  sync_run --check
+  [ "$status" -eq 0 ]
+  [[ "$stderr" != *"x.md"* ]]
+}
+
+@test "given a CRLF source, when syncing, then the Codex TOML is valid" {
+  printf -- '---\r\nname: crlf\r\ndescription: Crlf one.\r\n---\r\n\r\nBody.\r\n' > "$REPO/.claude/agents/crlf.md"
+  sync_run
+  [ "$status" -eq 0 ]
+  run python3 -c 'import tomllib,sys;tomllib.load(open(sys.argv[1],"rb"))' "$REPO/.codex/agents/crlf.toml"
+  [ "$status" -eq 0 ]
+}
+
+@test "given a source without a description, when syncing, then it fails and writes nothing" {
+  printf -- '---\nname: nd\n---\n\nBody.\n' > "$REPO/.claude/agents/nd.md"
+  sync_run
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/agents/nd.md: frontmatter must set name and description"* ]]
+  [ ! -e "$REPO/.codex" ]
+  [ ! -e "$REPO/.agents" ]
+}
+
+@test "given a source without frontmatter, when running --check, then it fails the same way" {
+  printf 'Just a body.\n' > "$REPO/.claude/agents/nf.md"
+  sync_run --check
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/agents/nf.md: frontmatter must set name and description"* ]]
+}
+
+@test "given a description with a control character, when syncing, then it fails and writes nothing" {
+  printf -- '---\nname: cc\ndescription: Bad \001 char.\n---\n\nBody.\n' > "$REPO/.claude/agents/cc.md"
+  sync_run
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/agents/cc.md: description contains control characters"* ]]
+  [ ! -e "$REPO/.codex" ]
+}
+
+@test "given an empty body, when syncing, then it fails and writes nothing" {
+  printf -- '---\nname: eb\ndescription: Eb.\n---\n\n\n' > "$REPO/.claude/agents/eb.md"
+  sync_run
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *".claude/agents/eb.md: body is empty"* ]]
+  [ ! -e "$REPO/.codex" ]
+}

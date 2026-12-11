@@ -93,3 +93,38 @@ readme_outside() { # prints everything except that section
 @test "given README.md, when searching for CLAUDE.md wording, then it never says one-line" {
   run ! grep -qi 'one-line' "$REAL_ROOT/README.md"
 }
+
+@test "given the reviewer source, when reading it, then it declares codex-sandbox read-only and the generated TOML matches" {
+  grep -qx 'codex-sandbox: read-only' "$REAL_ROOT/.claude/agents/reviewer.md"
+  grep -qx 'sandbox_mode = "read-only"' "$REAL_ROOT/.codex/agents/reviewer.toml"
+}
+
+@test "given AGENTS.md, when reading the generated-files rule, then it also lists .codex/agents/" {
+  rule=$(grep -m1 '^- Never edit generated files' "$REAL_ROOT/AGENTS.md")
+  list=${rule%%. *}
+  [[ "$list" == *".codex/agents/"* ]]
+}
+
+@test "given AGENTS.md, when reading the Agents section, then it names Codex, codex-model and codex-sandbox" {
+  grep -q 'Codex' "$REAL_ROOT/AGENTS.md"
+  grep -q 'codex-sandbox' "$REAL_ROOT/AGENTS.md"
+  grep -q 'codex-model' "$REAL_ROOT/AGENTS.md"
+}
+
+@test "given every Claude agent source, when looking for generated Codex files, then each has a valid TOML with name, description and instructions" {
+  shopt -s nullglob
+  sources=("$REAL_ROOT"/.claude/agents/*.md)
+  [ "${#sources[@]}" -gt 0 ]
+  for src in "${sources[@]}"; do
+    n=$(basename "$src" .md)
+    f="$REAL_ROOT/.codex/agents/$n.toml"
+    [ -f "$f" ] || { echo "missing $f" >&2; return 1; }
+    python3 - "$f" "$n" <<'PY'
+import sys, tomllib
+d = tomllib.load(open(sys.argv[1], "rb"))
+assert d["name"] == sys.argv[2], d["name"]
+assert d["description"].strip()
+assert d["developer_instructions"].strip()
+PY
+  done
+}

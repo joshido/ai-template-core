@@ -11,7 +11,7 @@ A project-agnostic four-agent AI development workflow for Claude Code, Antigravi
 | `AGENTS.md` | Single source of truth — workflow, Orchestrator role, conventions |
 | `CLAUDE.md` | Import-only file (`@AGENTS.md`) so Claude Code reads `AGENTS.md` |
 | `.claude/agents/` | Subagents: tester, developer, reviewer, tool-caller |
-| `.agents/agents/`, `.github/agents/` | Generated Antigravity CLI and Copilot versions of the subagents — never edit by hand |
+| `.agents/agents/`, `.codex/agents/`, `.github/agents/` | Generated Antigravity CLI, Codex and Copilot versions of the subagents — never edit by hand |
 | `.ai/plan-template.md` | Required format for presenting implementation plans |
 | `.ai/lessons-learned.md` | Short log of mistakes and how to avoid them |
 | `.ai/session-notes.md` | Orchestrator notes for the current feature (created on first use) |
@@ -39,11 +39,13 @@ A project-agnostic four-agent AI development workflow for Claude Code, Antigravi
 ## Customization
 
 - **Workflow** → edit `AGENTS.md` only. Run `scripts/sync-agent-files.sh` (or just commit) to update the agent copies.
-- **Agent behavior** → edit the file in `.claude/agents/`, then commit. The Antigravity and Copilot versions keep `name`, `description` and `tools` (mapped to each tool's names). Antigravity has no file-search or web-fetch tool, so Glob, Grep and WebFetch are dropped from its agents (search goes through `run_command`).
+- **Agent behavior** → edit the file in `.claude/agents/`, then commit. The Antigravity, Codex and Copilot versions keep `name` and `description`; Antigravity and Copilot also keep `tools` (mapped to each tool's names), while Codex limits access with `codex-sandbox`. Antigravity has no file-search or web-fetch tool, so Glob, Grep and WebFetch are dropped from its agents (search goes through `run_command`).
 - **Models** → set per tool in each file in `.claude/agents/`:
   - `model:` — Claude Code alias (`opus`, `sonnet`, `haiku`), resolves to the latest release. To pin a version, set `ANTHROPIC_DEFAULT_OPUS_MODEL`, `ANTHROPIC_DEFAULT_SONNET_MODEL` or `ANTHROPIC_DEFAULT_HAIKU_MODEL`.
   - `antigravity-model:` — `inherit`, `flash` or `pro`; copied to the Antigravity agent's `model`. Other values make Antigravity skip the agent, so the sync script rejects them.
   - `copilot-model:` — a Copilot model name such as `Claude Sonnet 5 (copilot)`; copied to the Copilot agent's `model`. Copilot has no aliases, so update these when models change, and check that the model is available where you use it: [supported models](https://docs.github.com/en/copilot/reference/ai-models/supported-models).
+  - `codex-model:` — a Codex model name; copied to the Codex agent's `model`.
+  - `codex-sandbox:` — `read-only`, `workspace-write` or `danger-full-access`; copied to the Codex agent's `sandbox_mode`. The sync script rejects other values.
   - Remove a line to use that tool's default model.
 
 ## Upgrading from an older copy
@@ -57,7 +59,7 @@ Delete `GEMINI.md` and the `.gemini/` folder, replace `CLAUDE.md` with the impor
 | Claude Code | `CLAUDE.md` + `.claude/agents/` |
 | Antigravity CLI | `AGENTS.md` + `.agents/agents/` + `.agents/hooks.json` |
 | GitHub Copilot | `AGENTS.md` + `.github/agents/` + `.github/hooks/` |
-| OpenAI Codex | `AGENTS.md` |
+| OpenAI Codex | `AGENTS.md` + `.codex/agents/` |
 
 ## Workflow Overview
 

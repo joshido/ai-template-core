@@ -13,7 +13,7 @@ This repo builds [describe your project]. Each component lives in its own folder
 - Never assume — if uncertain, ask.
 - If the user states something exists, treat it as fact and use the web to verify if needed.
 - Shell: never use `cd`; use absolute paths.
-- Never edit generated files: `.agents/agents/`, `.github/agents/`. Make the change in `AGENTS.md` or `.claude/agents/` instead, even when asked to edit a copy.
+- Never edit generated files: `.agents/agents/`, `.codex/agents/`, `.github/agents/`. Make the change in `AGENTS.md` or `.claude/agents/` instead, even when asked to edit a copy.
 - `CLAUDE.md` only imports `AGENTS.md`, so put instructions in `AGENTS.md`.
 
 ## Workflow
@@ -37,7 +37,7 @@ Rules:
 
 ## Agents
 
-Subagents are defined in `.claude/agents/` and generated for Antigravity CLI (`.agents/agents/`) and Copilot (`.github/agents/`). Tools without subagent support: read the agent's file and follow it.
+Subagents are defined in `.claude/agents/` and generated for Antigravity CLI (`.agents/agents/`), Codex (`.codex/agents/`) and Copilot (`.github/agents/`). Tools without subagent support: read the agent's file and follow it.
 
 | Agent | Model | Job | Upgrade |
 |---|---|---|---|
@@ -47,7 +47,7 @@ Subagents are defined in `.claude/agents/` and generated for Antigravity CLI (`.
 | `reviewer` | `sonnet` | Spec, quality and security review | `opus` for deep security/architecture review, with user permission |
 | `tool-caller` | `haiku` | Mechanical, high-output tool calls | `sonnet` if output is unusable |
 
-- Each agent file sets its model per tool (`model`, `antigravity-model`, `copilot-model`). In Claude Code, also pass `model` explicitly when dispatching.
+- Each agent file sets its model per tool (`model`, `antigravity-model`, `codex-model`, `codex-sandbox`, `copilot-model`). In Claude Code, also pass `model` explicitly when dispatching.
 - Use the Tool Caller only for high-output work (test/lint/scan runs, wide searches). Do single file reads and greps yourself.
 - The only plugin is **GitHub** (Orchestrator, for PRs). Everything else uses native tools.
 
